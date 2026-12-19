@@ -1,22 +1,22 @@
 # Example
 
-**示例**域，也是新业务域的模板：复制整个目录、改名，再把用不到的删掉。真正开始做业务后，连同下面列出的文件一起删除。
+The **example** domain, which is also the template for new business domains: copy the whole directory, rename it, then delete what you don't need. Once the real business work starts, delete it along with the files listed below.
 
 ## Structure
 
-- `components/` — `ExampleView`（示例页），以及它的三张卡片：`HealthCard`（后端健康检查）、`CounterCard`（Zustand 持久化）、`ApiBaseCard`（剪贴板 + toast）。
-- `hooks/` — `useHealthStatus`：把共享的 `useHealth` 查询和本域的展示规则合成卡片需要的状态。
-- `utils.ts` — 纯逻辑：查询结果 → `HealthStatus`（503 视为部分依赖不可用，其他失败视为无法连接）、依赖按名称排序；单测见 `utils.test.ts`。
-- `index.ts` — 公共入口；通过 `@/features/example` 引入。
+- `components/` — `ExampleView` (the example page), and its three cards: `HealthCard` (backend health check), `CounterCard` (Zustand persistence), `ApiBaseCard` (clipboard + toast).
+- `hooks/` — `useHealthStatus`: combines the shared `useHealth` query with this domain's display rules into the state the card needs.
+- `utils.ts` — pure logic: query result → `HealthStatus` (503 means some dependencies are unavailable, any other failure means unreachable), dependencies sorted by name; unit tests in `utils.test.ts`.
+- `index.ts` — public entry point; import it through `@/features/example`.
 
-## 删除示例时一起删
+## Delete Together with the Example
 
-- `src/app/routes/example.tsx` 与 `src/app/router.tsx` 里的 `example` 路由，`src/components/layout/top-bar.tsx` 里的导航项
+- `src/app/routes/example.tsx` and the `example` route in `src/app/router.tsx`, the navigation item in `src/components/layout/top-bar.tsx`
 - `src/store/use-example-counter.ts`
-- `src/core/i18n/locales/*` 里的 `example` 文案，`src/features/home` 里指向 `/example` 的入口
-- 不再需要健康检查时：`src/services/health.ts`、`src/hooks/queries/use-health.ts`、`src/types/health.ts`
+- The `example` strings in `src/core/i18n/locales/*`, and the link to `/example` in `src/features/home`
+- When the health check is no longer needed: `src/services/health.ts`, `src/hooks/queries/use-health.ts`, `src/types/health.ts`
 
 ## Conventions
 
-- 数据只从 `@/hooks` 的查询 hook 取（`useHealth`），不在组件里直接调 `@/services`。
-- `GET /health` 的响应格式：`{"status": "ok" | "degraded", "checks": {...}}`，`checks` 是各依赖是否可达；有依赖失败时 HTTP 503。
+- Data comes only from the query hooks in `@/hooks` (`useHealth`); components don't call `@/services` directly.
+- The response format of `GET /health`: `{"status": "ok" | "degraded", "checks": {...}}`, where `checks` says whether each dependency is reachable; HTTP 503 when a dependency fails.

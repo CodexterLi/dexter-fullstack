@@ -52,7 +52,7 @@ func main() {
 	// Best-effort close: the process exits right after, so a close error is not actionable.
 	defer func() { _ = conn.Close(ctx) }()
 
-	fmt.Printf("🗄️  目标库: %s@%s:%d/%s\n", cfg.Database.User, cfg.Database.Host, cfg.Database.Port, cfg.Database.DBName)
+	fmt.Printf("🗄️  Target database: %s@%s:%d/%s\n", cfg.Database.User, cfg.Database.Host, cfg.Database.Port, cfg.Database.DBName)
 	for i, f := range files {
 		sql, err := os.ReadFile(f)
 		if err != nil {
@@ -65,7 +65,7 @@ func main() {
 		}
 		fmt.Println("✓")
 	}
-	fmt.Printf("✅ 数据库初始化完成（%d 个迁移文件）\n", len(files))
+	fmt.Printf("✅ Database initialized (%d migration files)\n", len(files))
 }
 
 func sqlFiles(dir string) ([]string, error) {

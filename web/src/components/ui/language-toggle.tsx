@@ -3,7 +3,7 @@ import { Languages } from "lucide-react";
 import { useI18n } from "@/core/i18n";
 
 /**
- * Language toggle button (中文 / English).
+ * Language toggle button (Chinese / English).
  */
 export function LanguageToggle() {
   const { locale, t, changeLocale } = useI18n();
