@@ -1,0 +1,54 @@
+# Root ignore rules for the whole repository: Go backend and the web/ frontend.
+# web/.gitignore repeats the frontend rules so web/ stays self-contained (Prettier
+# also reads it); keep the two in sync.
+
+# ---- Go build output ----
+bin/
+tmp/
+*.exe
+*.test
+*.out
+coverage.html
+# Workspace files are a local convenience; this repository is a single module.
+go.work
+go.work.sum
+
+# ---- Frontend (web/) ----
+node_modules/
+web/dist/
+web/coverage/
+*.tsbuildinfo
+.eslintcache
+.pnpm-store/
+
+# ---- Secrets and local configuration ----
+# Only templates are committed: config/*.yaml, deploy/<unit>/config.yaml and .env.example files.
+.env
+.env.*
+!.env.example
+*.local
+config/*.local.yaml
+*.pem
+*.key
+
+# ---- Logs and database dumps ----
+*.log
+logs/
+*.dump
+*.sql.gz
+
+# ---- OS and editors ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+
+# ---- AI coding agents ----
+# Share the preview launch config, keep everything else (local settings, worktrees) out.
+.claude/*
+!.claude/launch.json
+.codex/

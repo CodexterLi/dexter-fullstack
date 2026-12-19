@@ -1,0 +1,58 @@
+# dexter-full configuration template (listener)
+# On-chain listener; the blockchain section matters most.
+
+server:
+  host: "0.0.0.0"
+  port: 8082           # the listener serves no HTTP; only server.mode is read
+  mode: "debug"
+  trusted_proxies: []
+
+database:
+  host: "localhost"
+  port: 5432
+  user: "postgres"
+  password: "postgres"  # local docker-compose only; override with DATABASE_PASSWORD
+  dbname: "dexter_full"
+  sslmode: "disable"
+  require_auth: ""      # set to "scram-sha-256" in production to restrict PostgreSQL auth methods
+  max_conns: 10
+  min_conns: 0          # pgxpool minimum resident connections; 0 creates connections on demand
+  conn_max_lifetime: 5m
+
+redis:
+  host: "localhost"
+  port: 6379
+  username: ""
+  password: ""          # override with REDIS_PASSWORD
+  db: 0
+  pool_size: 10
+  min_idle_conns: 4
+  protocol: 0           # 0=go-redis default, 2=RESP2, 3=RESP3
+  read_buffer: 0        # 0=go-redis default 32KiB
+  write_buffer: 0       # 0=go-redis default 32KiB
+  tls_enabled: false    # rediss:// means TLS encryption
+  disable_identity: false  # set to true for Redis proxies that don't support CLIENT SETINFO
+
+log:
+  level: "debug"    # show all logs in development
+  format: "console" # console (development) / json (production)
+
+telemetry:
+  # OpenTelemetry. Trace IDs are generated, propagated (W3C traceparent) and logged either way;
+  # this switch decides whether spans and metrics are sent to a collector over OTLP/HTTP.
+  enabled: false                      # true with an empty or malformed endpoint refuses to start
+  endpoint: "http://localhost:4318"   # OTLP/HTTP base URL of the collector (/v1/traces and /v1/metrics are appended)
+  service_name: ""                    # service.name of the telemetry; empty means the binary's name (listener)
+  sample_ratio: 1.0                   # share of new traces recorded (0..1); a caller's sampling decision is kept
+
+# Wallet configuration (optional, for Web3 projects)
+wallet:
+  private_key: ""  # system wallet private key (without the 0x prefix); override with WALLET_PRIVATE_KEY
+
+# Blockchain listener configuration
+blockchain:
+  ws_url: ""                      # WebSocket RPC URL (e.g. wss://mainnet.infura.io/ws/v3/xxx)
+  rpc_url: ""                     # HTTP RPC URL (e.g. https://mainnet.infura.io/v3/xxx)
+  payment_contract_address: ""    # contract address to listen on
+  from_block: 0                   # block number to start listening from (0 means latest)
+  health_check_interval: 1m       # health check interval

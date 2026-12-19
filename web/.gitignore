@@ -1,0 +1,27 @@
+# Frontend ignore rules. The repository root .gitignore covers the same paths; this
+# copy keeps web/ self-contained (Prettier reads it too). Keep the two in sync.
+
+# dependencies
+/node_modules
+.pnpm-store/
+
+# build and test output
+/dist
+/coverage
+*.tsbuildinfo
+.eslintcache
+
+# env files (only .env.example is committed)
+.env
+.env.*
+!.env.example
+*.local
+
+# misc
+.DS_Store
+*.log
+
+# ide
+.idea
+.vscode/*
+!.vscode/extensions.json

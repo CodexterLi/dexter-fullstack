@@ -1,0 +1,43 @@
+# dexter-full production configuration (worker)
+# Mounted read-only at /app/config/config.yaml. Replace every "change-me" value before deploying.
+
+server:
+  mode: "release"  # the worker serves no HTTP; only server.mode is read
+
+database:
+  host: "postgres"
+  port: 5432
+  user: "postgres"
+  password: "change-me"  # = POSTGRES_PASSWORD in deploy/postgres/.env
+  dbname: "dexter_full"
+  sslmode: "disable"
+  require_auth: "scram-sha-256"
+  max_conns: 10
+  min_conns: 0
+  conn_max_lifetime: 5m
+
+redis:
+  host: "redis"
+  port: 6379
+  username: "admin"
+  password: "change-me"  # = REDIS_PASSWORD in deploy/redis/.env
+  db: 0
+  pool_size: 10
+  min_idle_conns: 4
+  protocol: 0
+  read_buffer: 0
+  write_buffer: 0
+  tls_enabled: false
+  disable_identity: false
+
+log:
+  level: "info"
+  format: "json"
+
+telemetry:
+  # OpenTelemetry. Trace IDs are generated, propagated (W3C traceparent) and logged either way;
+  # this switch decides whether spans and metrics are sent to a collector over OTLP/HTTP.
+  enabled: false                           # true with an empty or malformed endpoint refuses to start
+  endpoint: "http://otel-collector:4318"   # TODO: OTLP/HTTP base URL of your collector on the Docker network
+  service_name: ""                         # service.name of the telemetry; empty means the binary's name (worker)
+  sample_ratio: 1.0                        # share of new traces recorded (0..1); a caller's sampling decision is kept

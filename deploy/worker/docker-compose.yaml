@@ -1,0 +1,33 @@
+# Single-host deployment - worker (scheduled jobs)
+# Shares business code with server in-process; talks to it only through PostgreSQL /
+# Redis Streams, never over the network.
+#
+# Note: run a single instance. Jobs are plain tickers without a distributed lock, so a
+# second replica would run every job twice. Add a lock (or split jobs by role) before
+# scaling out.
+
+name: dexter-full-worker
+
+services:
+  worker:
+    image: ${ECR_REGISTRY}/dexter-full/worker:${IMAGE_TAG:-latest}
+    container_name: dexter-full-worker
+    restart: unless-stopped
+    volumes:
+      - ./config.yaml:/app/config/config.yaml:ro
+    environment:
+      - TZ=Asia/Singapore
+    networks:
+      - dexter-full-network
+    healthcheck:
+      # pidof matches the process name; busybox "pgrep -x" compares against argv[0] ("./worker") and never matches
+      test: ["CMD", "pidof", "worker"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+networks:
+  dexter-full-network:
+    name: dexter-full-network
+    external: true  # use the existing network (created by traefik)

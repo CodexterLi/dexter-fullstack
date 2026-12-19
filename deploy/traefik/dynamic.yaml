@@ -1,0 +1,88 @@
+# Traefik dynamic configuration - single-host deployment
+# All services live on the same Docker network (dexter-full-network).
+#
+# The frontend and the API share one host: /api, /health and the MCP endpoint with its
+# OAuth endpoints (/mcp, /oauth/, /.well-known/) go to server, everything else to web.
+# Same origin keeps the login cookies first-party and needs no CORS.
+# The host must stay aligned with deploy/server/config.yaml: cookie.domain and
+# cors.allowed_origins.
+
+http:
+  # ==================== Routing rules ====================
+  routers:
+    # server: HTTP API, health check, and the MCP endpoint with the OAuth endpoints its
+    # clients need: /mcp, /oauth/authorize, /oauth/token and the discovery documents under
+    # /.well-known/ (which also holds the public token verification keys, jwks.json).
+    # With mcp.enabled off in deploy/server/config.yaml the server answers 404 on /mcp and /oauth/.
+    # /ws is deliberately not routed: the WebSocket endpoint does not authenticate its
+    # subscribers yet (it trusts ?user_id=). Once it does, append `|| PathPrefix(`/ws`)`
+    # to this rule; WebSocket upgrades pass through as-is.
+    api:
+      rule: "Host(`example.com`) && (PathPrefix(`/api`) || Path(`/health`) || Path(`/mcp`) || PathPrefix(`/oauth/`) || PathPrefix(`/.well-known/`))"  # TODO: replace with the real domain
+      service: server
+      entryPoints:
+        - websecure
+      tls:
+        certResolver: letsencrypt
+      middlewares:
+        - security-headers
+        - rate-limit
+
+    # web: single-page app (nginx falls back to index.html for client routes).
+    # Its rule is shorter, so the api router above wins on /api and /health.
+    web:
+      rule: "Host(`example.com`)"  # TODO: replace with the real domain
+      service: web
+      entryPoints:
+        - websecure
+      tls:
+        certResolver: letsencrypt
+      middlewares:
+        - security-headers
+
+  # ==================== Backend services ====================
+  services:
+    # server - local Docker network
+    server:
+      loadBalancer:
+        servers:
+          - url: "http://server:8080"
+        healthCheck:
+          path: /health
+          interval: 30s
+          timeout: 5s
+
+    # web - local Docker network
+    web:
+      loadBalancer:
+        servers:
+          - url: "http://web:80"
+
+  # ==================== Middlewares ====================
+  middlewares:
+    # Security headers
+    security-headers:
+      headers:
+        frameDeny: true
+        contentTypeNosniff: true
+        browserXssFilter: true
+        referrerPolicy: "strict-origin-when-cross-origin"
+
+    # Rate limiting (API only; static assets are not limited)
+    rate-limit:
+      rateLimit:
+        average: 100
+        burst: 200
+        period: 1s
+
+# TLS configuration
+tls:
+  options:
+    default:
+      minVersion: VersionTLS12
+      sniStrict: true
+      cipherSuites:
+        - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+        - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+        - TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
+        - TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384

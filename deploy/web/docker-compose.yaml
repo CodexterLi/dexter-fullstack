@@ -1,0 +1,28 @@
+# Single-host deployment - web (frontend)
+# Static SPA served by nginx; traefik routes every path of the domain that is not
+# /api or /health here. Stateless, so it can be redeployed at any time.
+
+name: dexter-full-web
+
+services:
+  web:
+    image: ${ECR_REGISTRY}/dexter-full/web:${IMAGE_TAG:-latest}
+    container_name: dexter-full-web
+    restart: unless-stopped
+    expose:
+      - "80"  # HTTP (reverse-proxied by traefik)
+    environment:
+      - TZ=Asia/Singapore
+    networks:
+      - dexter-full-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  dexter-full-network:
+    name: dexter-full-network
+    external: true  # use the existing network (created by traefik)

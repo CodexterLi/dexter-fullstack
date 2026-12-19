@@ -1,0 +1,31 @@
+# Single-host deployment - listener (on-chain events)
+# Decoded events are handled in-process by application services; no gRPC hop.
+#
+# Note: run a single instance. Two listeners on the same contract would process every
+# event twice.
+
+name: dexter-full-listener
+
+services:
+  listener:
+    image: ${ECR_REGISTRY}/dexter-full/listener:${IMAGE_TAG:-latest}
+    container_name: dexter-full-listener
+    restart: unless-stopped
+    volumes:
+      - ./config.yaml:/app/config/config.yaml:ro
+    environment:
+      - TZ=Asia/Singapore
+    networks:
+      - dexter-full-network
+    healthcheck:
+      # pidof matches the process name; busybox "pgrep -x" compares against argv[0] ("./listener") and never matches
+      test: ["CMD", "pidof", "listener"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+networks:
+  dexter-full-network:
+    name: dexter-full-network
+    external: true  # use the existing network (created by traefik)

@@ -1,0 +1,152 @@
+# dexter-full production configuration (server)
+# Mounted read-only at /app/config/config.yaml. The (private) repository is the
+# production config source: replace every "change-me" / example.com value before deploying.
+
+server:
+  host: "0.0.0.0"
+  port: 8080
+  mode: "release"
+  # Behind traefik: trust X-Forwarded-For / X-Real-IP from Docker internal subnets
+  trusted_proxies:
+    - "172.16.0.0/12"
+    - "10.0.0.0/8"
+    - "192.168.0.0/16"
+  trusted_platform: "" # optional: cloudflare, flyio, google_app_engine, or a custom trusted header
+  pprof_addr: ""       # optional net/http/pprof listener (incl. /debug/pprof/goroutineleak), e.g. "127.0.0.1:6060"; empty disables it. Never expose it publicly
+
+database:
+  host: "postgres"  # deploy/postgres container on dexter-full-network
+  port: 5432
+  user: "postgres"
+  password: "change-me"  # = POSTGRES_PASSWORD in deploy/postgres/.env
+  dbname: "dexter_full"
+  sslmode: "disable"
+  require_auth: "scram-sha-256"  # matches POSTGRES_HOST_AUTH_METHOD in deploy/postgres
+  max_conns: 25
+  min_conns: 0
+  conn_max_lifetime: 5m
+
+redis:
+  host: "redis"  # deploy/redis container on dexter-full-network
+  port: 6379
+  username: "admin"      # = REDIS_USER in deploy/redis/.env
+  password: "change-me"  # = REDIS_PASSWORD in deploy/redis/.env
+  db: 0
+  pool_size: 15
+  min_idle_conns: 8
+  protocol: 0
+  read_buffer: 0
+  write_buffer: 0
+  tls_enabled: false
+  disable_identity: false
+
+jwt:
+  # Tokens are signed with an Ed25519 key (EdDSA). In release mode the server refuses to
+  # start without a valid key. Generate one with `make jwt-key` and either paste it below
+  # (PEM block or the single-line form) or mount it as a file and set private_key_file.
+  issuer: "dexter-full"        # "iss" claim; every service verifying these tokens must expect the same value
+  private_key: "change-me"     # TODO: the signing key (env: JWT_PRIVATE_KEY); the placeholder is rejected at startup
+  private_key_file: ""         # alternative to private_key: path of a mounted key file
+  # Rotating the signing key: put the new private key above and the OLD public key (printed by
+  # `make jwt-key`, PEM or single-line form) here, then remove it once refresh_token_expire has passed.
+  previous_public_keys: []     # public keys this server signed with before; their tokens stay valid and still need a live session
+  trusted_public_keys: []      # public keys of other issuers; their tokens pass on the signature alone (no session here, so no revocation)
+  access_token_expire: 30m      # keep it short: services that verify with the public key alone cannot see a logout
+  refresh_token_expire: 168h
+
+cookie:
+  domain: "example.com"  # TODO: the host traefik serves the frontend and the API on (deploy/traefik/dynamic.yaml)
+  secure: true           # HTTPS only (traefik terminates TLS)
+  same_site: "lax"
+
+siwe:
+  # Sign-In with Ethereum (EIP-4361): the message a wallet shows its user and signs to log in.
+  domain: "example.com"            # TODO: host[:port] of the frontend; wallets warn when the page asking differs
+  uri: "https://example.com"       # TODO: the frontend's origin
+  statement: "Sign in to Dexter."  # one line telling the user what they sign; may be empty
+  chain_id: 1                      # EIP-155 chain ID shown to the user; the signature does not depend on it
+  nonce_ttl: 5m                    # how long an issued message may be signed and returned; each one works once
+
+passkey:
+  # Passkeys (WebAuthn): signing in with a device credential instead of a wallet signature.
+  rp_id: "example.com"                 # TODO: the frontend's domain, no scheme or port; changing it later orphans every passkey
+  rp_name: "Dexter"                    # shown by the browser when a passkey is created
+  origins: ["https://example.com"]     # TODO: pages allowed to create and use passkeys
+  challenge_ttl: 5m                    # how long the user has to complete a ceremony
+
+mcp:
+  # Model Context Protocol endpoint (POST /mcp): lets AI agents call the server's tools.
+  # An agent authenticates with an API key (X-Api-Key / X-Api-Secret) or with an OAuth access
+  # token a user granted it. The browser session cookie is not accepted there.
+  enabled: false   # switch on only when AI agents should be able to reach this deployment
+  oauth:
+    # Makes this server the OAuth 2.1 authorization server of /mcp: an agent discovers it, sends
+    # the user to a consent page and gets tokens that open /mcp and nothing else. Off: /mcp takes API keys only.
+    # The gateway (deploy/traefik/dynamic.yaml) routes /mcp, /oauth/ and /.well-known/ to the server.
+    enabled: true
+    issuer: "https://example.com"            # TODO: the site's origin (same host as the frontend), scheme and host only; must be https in release mode
+    login_url: "https://example.com/login"   # TODO: the frontend's sign-in page; gets ?return_to=<authorization URL> to come back to
+    client_metadata_documents: true          # accept clients that identify themselves with an HTTPS URL of a metadata document
+    # Clients known in advance; they win over a fetched document. A client_id may be a metadata document
+    # URL: that pins the client to the redirect URIs listed here, and is how a known client gets in where its
+    # document cannot be fetched (no outbound access, or a resolver that answers with reserved addresses).
+    #   - {client_id: "my-agent", name: "My agent", redirect_uris: ["http://127.0.0.1/callback"]}
+    clients: []
+
+rate_limit:
+  # Requests allowed per client IP in each window, counted in Redis so every replica shares the count.
+  # The client IP comes from server.trusted_proxies: behind a reverse proxy list the proxy there,
+  # otherwise every client shares the proxy's address and its one counter.
+  enabled: true
+  timeout: 200ms     # longest one counter lookup may take; past it the request is let through, so a hanging Redis cannot stall the API
+  auth:              # wallet nonce / login, token refresh: the endpoints open to guessing and flooding
+    requests: 20     # 0 = no limit
+    window: 1m
+  api:               # every route under /api/v1, the ones above included
+    requests: 600
+    window: 1m
+
+cors:
+  # Besides CORS, this list is the set of origins trusted to send state-changing requests
+  # (POST/PUT/PATCH/DELETE) from the browser: anything else is rejected with 403 as CSRF protection.
+  # Use exact "scheme://host[:port]" values; "*" never grants cross-origin writes.
+  # The frontend (deploy/web) is served from the same host as the API, so its requests are
+  # same-origin and need no entry here; list only extra origins that call the API directly.
+  allowed_origins:
+    - "https://example.com"  # TODO: the real site origin (same host as in deploy/traefik/dynamic.yaml)
+  allowed_methods:
+    - "GET"
+    - "POST"
+    - "PUT"
+    - "DELETE"
+    - "OPTIONS"
+  allowed_headers:
+    - "Origin"
+    - "Content-Type"
+    - "Accept"
+    - "Authorization"
+  allow_credentials: true
+
+log:
+  level: "info"   # production
+  format: "json"  # easier for log collection
+
+telemetry:
+  # OpenTelemetry. Trace IDs are generated, propagated (W3C traceparent) and logged either way;
+  # this switch decides whether spans and metrics are sent to a collector over OTLP/HTTP.
+  enabled: false                           # true with an empty or malformed endpoint refuses to start
+  endpoint: "http://otel-collector:4318"   # TODO: OTLP/HTTP base URL of your collector on the Docker network
+  service_name: ""                         # service.name of the telemetry; empty means the binary's name (server)
+  sample_ratio: 1.0                        # share of new traces recorded (0..1); a caller's sampling decision is kept
+
+# Wallet configuration (optional, for Web3 projects)
+wallet:
+  private_key: ""  # system wallet private key (without the 0x prefix)
+
+# Blockchain listener configuration (used by listener; server ignores it)
+blockchain:
+  ws_url: ""
+  rpc_url: ""
+  payment_contract_address: ""
+  from_block: 0
+  health_check_interval: 1m

@@ -1,0 +1,29 @@
+# Single-host deployment - server (HTTP API + WebSocket)
+# Deployed independently, can be updated on its own
+
+name: dexter-full-server
+
+services:
+  server:
+    image: ${ECR_REGISTRY}/dexter-full/server:${IMAGE_TAG:-latest}
+    container_name: dexter-full-server
+    restart: unless-stopped
+    expose:
+      - "8080"  # HTTP + WebSocket (reverse-proxied by traefik)
+    volumes:
+      - ./config.yaml:/app/config/config.yaml:ro
+    environment:
+      - TZ=Asia/Singapore
+    networks:
+      - dexter-full-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+networks:
+  dexter-full-network:
+    name: dexter-full-network
+    external: true  # use the existing network (created by traefik)
