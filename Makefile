@@ -7,60 +7,60 @@
         docker-server docker-worker docker-listener docker-web docker-all
 .PHONY: contract-check style-check new-project check-new-project  # scaffold-only
 
-# 所有二进制（cmd/ 下的入口）
+# All binaries (the entry points under cmd/)
 BINS := server worker listener migrate
 
-# 镜像命名与 CI 一致：<registry>/<prefix>/<unit>:<tag>。本地默认 localhost/dexter-full/<unit>:local，
-# 可直接配合 deploy/<unit> 的 compose 使用：ECR_REGISTRY=localhost IMAGE_TAG=local docker compose up -d
+# Image names match CI: <registry>/<prefix>/<unit>:<tag>. The local default is localhost/dexter-full/<unit>:local,
+# which works directly with the compose files in deploy/<unit>: ECR_REGISTRY=localhost IMAGE_TAG=local docker compose up -d
 IMAGE_REGISTRY ?= localhost
 IMAGE_PREFIX ?= dexter-full
 IMAGE_TAG ?= local
 
 help:
 	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-	@echo "  dexter-full 全栈项目命令（Go 后端 + web/ 前端）"
+	@echo "  dexter-full full-stack project commands (Go backend + web/ frontend)"
 	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 	@echo ""
-	@echo "🚀 开发（热重载，需 air）:"
-	@echo "  make dev            - 启动 server（:8080）"
-	@echo "  make dev-worker     - 启动 worker（定时任务）"
-	@echo "  make dev-listener   - 启动 listener（链上监听）"
-	@echo "  make dev-web        - 启动前端（Vite，:5173，/api 代理到 DEV_API_PROXY_TARGET，默认 :8080）"
+	@echo "🚀 Development (hot reload, needs air):"
+	@echo "  make dev            - Start the server (:8080)"
+	@echo "  make dev-worker     - Start the worker (scheduled jobs)"
+	@echo "  make dev-listener   - Start the listener (on-chain listener)"
+	@echo "  make dev-web        - Start the frontend (Vite, :5173, /api proxied to DEV_API_PROXY_TARGET, default :8080)"
 	@echo ""
-	@echo "▶️  直接运行（无热重载）:"
+	@echo "▶️  Run directly (no hot reload):"
 	@echo "  make run-server / run-worker / run-listener"
 	@echo ""
-	@echo "🏗️  编译:"
-	@echo "  make build-all      - 编译全部二进制到 bin/"
-	@echo "  make build BIN=server - 编译指定二进制"
+	@echo "🏗️  Build:"
+	@echo "  make build-all      - Build all binaries into bin/"
+	@echo "  make build BIN=server - Build one binary"
 	@echo ""
-	@echo "🌐 前端（web/，pnpm）:"
-	@echo "  make install-web    - 安装前端依赖"
-	@echo "  make build-web      - 类型检查并构建到 web/dist"
-	@echo "  make test-web       - 前端 lint + typecheck + test + 格式检查 + 生成类型是否过期"
-	@echo "  make gen-api        - 改了 docs/api/openapi.yaml 后重新生成前端类型"
+	@echo "🌐 Frontend (web/, pnpm):"
+	@echo "  make install-web    - Install the frontend dependencies"
+	@echo "  make build-web      - Type-check and build into web/dist"
+	@echo "  make test-web       - Frontend lint + typecheck + test + format check + stale generated types check"
+	@echo "  make gen-api        - Regenerate the frontend types after changing docs/api/openapi.yaml"
 	@echo ""
-	@echo "🧪 工具:"
-	@echo "  make sqlc           - 生成 sqlc 数据访问代码"
-	@echo "  make new-domain <名字> [复数] - 生成一个业务域的骨架（如 make new-domain order）"
-	@echo "  make new-project NAME=shop DIR=../shop [MODULE=github.com/you/shop] - 从这个脚手架创建一个新项目"  # scaffold-only
-	@echo "  make check-new-project - 在临时目录里建一个新项目，检查里面没有脚手架的痕迹"  # scaffold-only
-	@echo "  make init-sql       - 执行 migrations/*.sql 初始化数据库（Go 实现）"
-	@echo "  make jwt-key        - 生成一把令牌签名密钥（Ed25519），连同公钥和单行形式一起打印"
-	@echo "  make test / fmt / lint / tidy（只管 Go 代码；前端用 make test-web）"
-	@echo "  make test-db        - 起一个一次性的 PostgreSQL 容器，跑需要真实数据库的测试（repository、事务、启动）"
-	@echo "  make contract-check - 比较 docs/api/contract.yaml 与同级目录下另外四个仓库的副本"  # scaffold-only
-	@echo "  make style-check    - 比较和 dexter-go 共用的两篇代码规范（母本在 dexter-go）"  # scaffold-only
-	@echo "  make docs-check     - 对着代码检查 docs/（用 dx-docs skill 的检查脚本，没装就跳过；make lint 也会跑）"
-	@echo "  make install-tools  - 安装 air / sqlc / golangci-lint"
+	@echo "🧪 Tools:"
+	@echo "  make sqlc           - Generate the sqlc data access code"
+	@echo "  make new-domain <name> [plural] - Generate the skeleton of a business domain (e.g. make new-domain order)"
+	@echo "  make new-project NAME=shop DIR=../shop [MODULE=github.com/you/shop] - Create a new project from this scaffold"  # scaffold-only
+	@echo "  make check-new-project - Create a new project in a temporary directory and check it carries no trace of the scaffold"  # scaffold-only
+	@echo "  make init-sql       - Run migrations/*.sql to initialize the database (implemented in Go)"
+	@echo "  make jwt-key        - Generate a token signing key (Ed25519) and print it with its public key and single-line form"
+	@echo "  make test / fmt / lint / tidy (Go code only; for the frontend use make test-web)"
+	@echo "  make test-db        - Start a throwaway PostgreSQL container and run the tests that need a real database (repositories, transactions, startup)"
+	@echo "  make contract-check - Compare docs/api/contract.yaml with the copies in the four other repositories in sibling directories"  # scaffold-only
+	@echo "  make style-check    - Compare the two code style guide files shared with dexter-go (the master copy is in dexter-go)"  # scaffold-only
+	@echo "  make docs-check     - Check docs/ against the code (uses the dx-docs skill's checker, skipped when it is not installed; make lint runs it too)"
+	@echo "  make install-tools  - Install air / sqlc / golangci-lint"
 	@echo ""
 	@echo "🐳 Docker:"
-	@echo "  make docker-server / docker-worker / docker-listener - 构建 Go 镜像（cmd/<bin>/Dockerfile）"
-	@echo "  make docker-web     - 构建前端镜像（web/Dockerfile，nginx 托管）"
-	@echo "  make docker-all     - 构建全部镜像"
-	@echo "  部署单元见 deploy/<unit>（traefik / server / worker / listener / web / postgres / redis）"
+	@echo "  make docker-server / docker-worker / docker-listener - Build a Go image (cmd/<bin>/Dockerfile)"
+	@echo "  make docker-web     - Build the frontend image (web/Dockerfile, served by nginx)"
+	@echo "  make docker-all     - Build all images"
+	@echo "  Deployment units are in deploy/<unit> (traefik / server / worker / listener / web / postgres / redis)"
 
-#━━━━━━━━━━━━━ 开发 ━━━━━━━━━━━━━
+#━━━━━━━━━━━━━ Development ━━━━━━━━━━━━━
 dev:
 	@~/go/bin/air -c .air/server.toml
 
@@ -74,7 +74,7 @@ dev-listener:
 dev-web:
 	@pnpm --dir web dev
 
-#━━━━━━━━━━━━━ 直接运行 ━━━━━━━━━━━━━
+#━━━━━━━━━━━━━ Run directly ━━━━━━━━━━━━━
 run-server:
 	@go run ./cmd/server -config config/config.yaml
 
@@ -84,28 +84,28 @@ run-worker:
 run-listener:
 	@go run ./cmd/listener -config config/config.listener.yaml
 
-#━━━━━━━━━━━━━ 编译 ━━━━━━━━━━━━━
+#━━━━━━━━━━━━━ Build ━━━━━━━━━━━━━
 build:
 ifdef BIN
-	@echo "📦 编译 $(BIN)..."
+	@echo "📦 Building $(BIN)..."
 	@mkdir -p bin
 	@go build -o bin/$(BIN) ./cmd/$(BIN)
 	@echo "✅ bin/$(BIN)"
 else
-	@echo "用法: make build BIN=server|worker|listener|migrate"
+	@echo "Usage: make build BIN=server|worker|listener|migrate"
 endif
 
 build-all:
-	@echo "📦 编译全部二进制..."
+	@echo "📦 Building all binaries..."
 	@mkdir -p bin
 	@for b in $(BINS); do echo "  → $$b"; go build -o bin/$$b ./cmd/$$b || exit 1; done
-	@echo "✅ 全部完成 → bin/"
+	@echo "✅ All done → bin/"
 
 clean:
 	@rm -rf bin/ tmp/ web/dist/
-	@echo "✅ 已清理 bin/ tmp/ web/dist/"
+	@echo "✅ Cleaned bin/ tmp/ web/dist/"
 
-#━━━━━━━━━━━━━ 前端 ━━━━━━━━━━━━━
+#━━━━━━━━━━━━━ Frontend ━━━━━━━━━━━━━
 install-web:
 	@pnpm --dir web install
 
@@ -148,11 +148,11 @@ contract-check:
 	done; exit $$status
 # scaffold-only:end
 
-#━━━━━━━━━━━━━ 工具 ━━━━━━━━━━━━━
+#━━━━━━━━━━━━━ Tools ━━━━━━━━━━━━━
 sqlc:
-	@echo "🗄️  生成 sqlc 数据访问代码..."
+	@echo "🗄️  Generating the sqlc data access code..."
 	@~/go/bin/sqlc generate
-	@echo "✅ sqlc 代码已生成"
+	@echo "✅ sqlc code generated"
 
 # Generates a business domain: migration, sqlc queries, repository,
 # application service, DTOs, handler, routes, tests and the OpenAPI entries
@@ -214,7 +214,7 @@ install-tools:
 	@go install github.com/air-verse/air@latest
 	@go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest
 	@go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
-	@echo "✅ 工具安装完成"
+	@echo "✅ Tools installed"
 
 #━━━━━━━━━━━━━ Docker ━━━━━━━━━━━━━
 docker-server:

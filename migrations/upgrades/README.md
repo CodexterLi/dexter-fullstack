@@ -1,24 +1,24 @@
 # migrations/upgrades/
 
-存放已部署数据库的一次性升级脚本：存量数据回填、约束切换、危险变更前置检查等。
+One-off upgrade scripts for deployed databases: backfilling existing data, switching constraints, pre-checks before dangerous changes and so on.
 
-新增脚本时在这里登记：
+Register each new script here:
 
-| 脚本 | 用途 |
+| Script | Purpose |
 | --- | --- |
-| `20261124_add_passkeys.sql` | 给 passkey 登录上线之前初始化的库补 `passkeys` 表（内容与 `002_passkeys.sql` 相同，可重复执行） |
-| `20261125_add_api_keys.sql` | 给 API Key 上线之前初始化的库补 `api_keys` 表（内容与 `003_api_keys.sql` 相同，可重复执行） |
+| `20261124_add_passkeys.sql` | Adds the `passkeys` table to databases initialized before passkey sign-in launched (same content as `002_passkeys.sql`, safe to rerun) |
+| `20261125_add_api_keys.sql` | Adds the `api_keys` table to databases initialized before API keys launched (same content as `003_api_keys.sql`, safe to rerun) |
 
-## 与顶层 migrations 的边界
+## Boundary with the Top-Level Migrations
 
-- 顶层 `NNN_description.sql` 描述空库初始化到当前结构所需的 schema，也是 sqlc 的输入。
-- `upgrades/YYYYMMDD_description.sql` 只服务已经存在的数据，不会被 `make init-sql` 或 `make sqlc` 读取。
-- schema 变化时不能只写 upgrade，必须同时保证顶层 migrations 能把空库初始化到当前结构。
+- The top-level `NNN_description.sql` files describe the schema needed to bring an empty database to the current structure, and are also sqlc's input.
+- `upgrades/YYYYMMDD_description.sql` serves only data that already exists, and is read by neither `make init-sql` nor `make sqlc`.
+- When the schema changes, an upgrade alone is not enough: the top-level migrations must still bring an empty database to the current structure.
 
-## 脚本要求
+## Script Requirements
 
-- 命名 `YYYYMMDD_description.sql`，同日多个加两位序号（`20260812_01_...`）。
-- 头部用英文写清 Purpose / Preconditions / Rollback / Validation。
-- 默认 `BEGIN; ... COMMIT;`；尽量幂等；破坏性变更先检查存量数据，无法安全判断时 `RAISE EXCEPTION`。
-- 大表回填评估锁、WAL、批次大小；不记录任何连接串、密码或真实用户信息。
-- 新代码依赖新结构时，先升级数据库，再发布应用；在发布记录中登记每个环境的执行情况。
+- Name scripts `YYYYMMDD_description.sql`; several on the same day get a two-digit sequence number (`20260812_01_...`).
+- The header states Purpose / Preconditions / Rollback / Validation in English.
+- `BEGIN; ... COMMIT;` by default; idempotent where possible; destructive changes check the existing data first, and `RAISE EXCEPTION` when safety can't be determined.
+- Backfills of large tables assess locks, WAL and batch size; scripts record no connection strings, passwords or real user information.
+- When new code depends on the new structure, upgrade the database first, then release the application; record the run in each environment in the release notes.

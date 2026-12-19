@@ -1,7 +1,7 @@
 /**
- * 复制文本到剪贴板
- * @param text 要复制的文本
- * @returns 是否成功
+ * Copies text to the clipboard.
+ * @param text The text to copy
+ * @returns Whether it succeeded
  */
 export async function copyToClipboard(text?: string): Promise<boolean> {
   try {

@@ -6,10 +6,10 @@
 > 这里是**单 module、多二进制、进程内共享**，没有服务拆分和 gRPC。
 > 基础风格基于 [Google Go Style Guide](https://google.github.io/styleguide/go/) 和 [Uber Go Style Guide](https://github.com/uber-go/guide/blob/master/style.md)。
 >
-> **语言约定**：代码注释（GoDoc、行内注释、TODO、SQL 注释和数据库对象注释、Makefile/YAML/shell 注释，以及 `web/` 里的 JSDoc / TSDoc）默认用英文，见下一段；API 响应中的人类可读文案一律英文，不随注释语言变；所有 `.md` 文档和 `docs/api/openapi.yaml` 里的说明文字使用中文。
+> **语言约定**：`docs/` 下的文档用中文（包括 `docs/api/openapi.yaml` 里的说明文字）；其他一律英文：代码注释（GoDoc、行内注释、TODO、SQL 注释和数据库对象注释、Makefile/YAML/shell 注释，以及 `web/` 里的 JSDoc / TSDoc）、Makefile、脚本、配置、`AGENTS.md`、`docs/` 以外的 README 和提交信息。根目录的 `README.md` 为英文，`README.zh-CN.md` 是它的中文镜像，两份保持同步。API 响应中的人类可读文案一律英文。例外：界面的中文文案（`web/src/core/i18n/locales/`）和从 `docs/api/` 生成的文件。
 >
-> 脚手架本身的注释一律英文，已经确定：在这里改代码不用问。 <!-- scaffold-only -->
-> <!-- project-only: **新写的注释用什么语言要先问，当前状态：未确认**。AI 编码助手第一次在本项目写业务代码前，先问开发者以后新写的注释用英文还是中文；确认后把这里的状态改成结果（如「已确认：中文」）并删掉这句要求，同时改掉 `AGENTS.md` 里的同一条（两处一致），之后不再问。选定的语言只用在之后新写的功能和业务代码里；项目建出来时带的英文注释一直保持英文，不翻译，改到那些代码时也不换语言。未确认前按英文写。 -->
+> 这条约定对脚手架和用它建出来的新项目都适用，已经确定，不用问。 <!-- scaffold-only -->
+> <!-- project-only: 这条约定已经确定，不用问。 -->
 >
 > **规范与代码不一致时**：要么改代码，要么改本文，两者必须同步，不允许「文档一套、代码一套」。
 
@@ -43,7 +43,7 @@
 8. **测试**：新逻辑有测试，修 bug 有回归测试。
 9. **校验**：`make fmt`、`make lint`、`go build ./...`、`go test ./...` 全部通过；动了 `web/` 时再跑 `make test-web` 和 `make build-web`。
 10. **前后端契约**：改了接口路径、字段、错误 reason、Cookie 或健康检查格式时，先改了 `docs/api/openapi.yaml`，后端同步测试通过，并已 `make gen-api`、同步 `web/`（见 1.6、6.4）。
-11. **文档**：改动了架构、命令、目录或接口时，同步更新 `README.md`、`AGENTS.md`、`docs/architecture.md` 和本文；前端约定变了同步 `web/AGENTS.md`。
+11. **文档**：改动了架构、命令、目录或接口时，同步更新 `README.md` 与 `README.zh-CN.md`（英文、中文两份都要更新）、`AGENTS.md`、`docs/architecture.md` 和本文；前端约定变了同步 `web/AGENTS.md`。
 
 ## 15. 参考
 

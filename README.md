@@ -1,123 +1,127 @@
 # dexter-full
 
-一个**全栈**脚手架，起新项目用的模板。 <!-- scaffold-only -->
-Go 模块化单体后端 + Vite / React 前端，同一个仓库、同域部署。
+English | [简体中文](README.zh-CN.md)
 
-- **后端**（仓库根目录）：单 module 产出多个独立部署的二进制——**server**（HTTP API + WebSocket）、**worker**（定时任务）、**listener**（链上监听）。
-  bootstrap 手写组装（不用依赖注入框架）、application / domain / infrastructure / transport 分层、sqlc 数据访问、Google 风格响应、
-  钱包登录（Sign-In with Ethereum）+ passkey、JWT 会话与吊销、限流、给 AI agent 的 MCP 端点、Redis Stream 通知 + WebSocket 推送。
-- **前端**（[`web/`](web/README.md)）：Vite + React + TypeScript 的纯客户端 SPA，独立的 pnpm 项目。
-  应用壳与路由、API 客户端（命名转换、401 续期、错误归一）、TanStack Query、Zustand、国际化、明暗主题、nginx 镜像。
+A **full-stack** scaffold: the template new projects start from. <!-- scaffold-only -->
+A Go modular monolith backend + a Vite / React frontend, in one repository, deployed on one domain.
+
+- **Backend** (repository root): one module builds several separately deployed binaries: **server** (HTTP API + WebSocket), **worker** (scheduled jobs) and **listener** (on-chain listener).
+  Hand-written wiring in bootstrap (no dependency injection framework), application / domain / infrastructure / transport layers, sqlc data access, Google-style responses,
+  wallet login (Sign-In with Ethereum) + passkeys, JWT sessions and revocation, rate limiting, an MCP endpoint for AI agents, Redis Stream notifications + WebSocket push.
+- **Frontend** ([`web/`](web/README.md)): a client-only Vite + React + TypeScript SPA, a pnpm project of its own.
+  App shell and routing, an API client (name conversion, refresh on 401, normalized errors), TanStack Query, Zustand, i18n, light and dark themes, an nginx image.
 
 <!-- scaffold-only:begin -->
-这是 Go 单体后端加前端的全栈脚手架。
-前端是 [`dexter-vite`](../dexter-vite) 的副本，两边已经按同一套接口约定对好。
-只要后端时见下面的「[只要后端](#只要后端)」；只要前端时直接用 `dexter-vite`。
+This is the full-stack scaffold: a Go monolith backend plus a frontend.
+The frontend is a copy of `dexter-vite`; the two already follow the same API conventions.
+For the backend alone, see "[Backend only](#backend-only)" below; for the frontend alone, use `dexter-vite` directly.
 
-适合：中小型业务的完整产品。要的是「worker / listener 能独立部署、独立扩缩容」，
-但又不想付微服务的税（gRPC、多 module、契约同步、分布式调试），也不想为前后端各维护一个仓库。
+Good for: complete products for small and medium-sized businesses. You want worker / listener to be deployed and scaled on their own,
+but don't want to pay the microservice tax (gRPC, multiple modules, contract syncing, distributed debugging), nor keep one repository for the backend and another for the frontend.
 <!-- scaffold-only:end -->
 
-> 需要真正的服务隔离（独立扩展 + 独立发布 + 故障域隔离）时，再把某个组件拆成独立服务
-> （拆法见 [`docs/architecture.md`](docs/architecture.md) 第 7 节）。从单体里长出来再拆，别一开始就拆。
+> When you need real service isolation (independent scaling + independent releases + isolated failure domains), split a component out into a service of its own
+> (how: section 7 of [`docs/architecture.md`](docs/architecture.md)). Grow out of the monolith first and split later; don't split from the start.
 
-## 核心理念
+> Project docs under [docs/](./docs/README.md), and the descriptions in `docs/api/openapi.yaml`, are written in Chinese; code, comments, and API response messages are in English.
 
-**独立部署 ≠ 微服务**：
+## Core Ideas
 
-```
-            ┌──────────────── 一个 module: dexter-full ────────────────┐
-            │                                                          │
-  cmd/server ─┐   bootstrap.InitializeServerApp   ┐                    │
-  cmd/worker ─┼─► bootstrap.InitializeWorkerApp   ├─► 共享业务代码      │
-  cmd/listener┘   bootstrap.InitializeListenerApp ┘   （进程内直接调用）  │
-            │                                                          │
-            └──────────────────────────────────────────────────────────┘
-                  ▼              ▼               ▼
-            独立二进制       独立 Dockerfile    独立部署/扩缩容
-```
-
-三个二进制共享同一套代码（直接 import），各自有独立的运行生命周期和部署单元。
-跨进程只走异步消息：worker / listener 用 `NotifyPublisher` 写 Redis Stream，
-server 的 `NotifyConsumer` 消费后经 WebSocket 推给用户。
-
-**前后端同源**：浏览器只跟一个 origin 打交道，登录 Cookie 是第一方 Cookie，也不需要 CORS。
+**Separate deployment ≠ microservices**:
 
 ```
-开发   浏览器 ──► Vite :5173 ──┬─ /api、/health（代理）──► server :8080
-                              └─ 其余 ─────────────────► web/src（热更新）
-
-生产   浏览器 ──► traefik :443 ─┬─ /api、/health、/mcp、/oauth/、/.well-known/ ──► server
-                               └─ 其余 ─────────────────► web（nginx 托管 SPA）
+            ┌─────────────────── one module: dexter-full ───────────────────┐
+            │                                                               │
+  cmd/server ─┐   bootstrap.InitializeServerApp   ┐                         │
+  cmd/worker ─┼─► bootstrap.InitializeWorkerApp   ├─► shared business code  │
+  cmd/listener┘   bootstrap.InitializeListenerApp ┘   (called in-process)   │
+            │                                                               │
+            └───────────────────────────────────────────────────────────────┘
+                 ▼               ▼                  ▼
+            own binary    own Dockerfile  own deploy & scaling
 ```
 
-## 目录结构
+The three binaries share the same code (imported directly), and each has a runtime lifecycle and a deployment unit of its own.
+Between processes only asynchronous messages travel: worker / listener write to a Redis Stream with `NotifyPublisher`,
+and the server's `NotifyConsumer` consumes them and pushes them to users over WebSocket.
+
+**Frontend and backend on one origin**: the browser deals with a single origin, the login cookies are first-party cookies, and no CORS is needed.
 
 ```
-cmd/                       各二进制入口（薄 main → bootstrap.Initialize<Bin>App → Run）
+dev    browser ──► Vite :5173 ──┬─ /api, /health (proxied) ──► server :8080
+                                └─ everything else ──────────► web/src (hot reload)
+
+prod   browser ──► traefik :443 ─┬─ /api, /health, /mcp, /oauth/, /.well-known/ ──► server
+                                 └─ everything else ──────────────────────────────► web (nginx serves the SPA)
+```
+
+## Directory Structure
+
+```
+cmd/                       Binary entry points (thin main → bootstrap.Initialize<Bin>App → Run)
   server/  worker/  listener/  migrate/
 internal/
-  bootstrap/               手写组装（assemble.go；auth.go / oauth.go / tokens.go 放读配置的 Provide* 函数）+ 各二进制生命周期
-  config/                  项目配置（内嵌 pkg BaseConfig）
-  constants/               context key / header / cookie 名
-  application/             应用服务：auth（钱包登录、passkey、会话与 JWT）/ user（缓存读）
-  domain/                  实体、Repository 接口、领域错误、缓存 key
+  bootstrap/               Hand-written wiring (assemble.go; auth.go / oauth.go / tokens.go hold the Provide* functions that read config) + each binary's lifecycle
+  config/                  Project config (embeds pkg BaseConfig)
+  constants/               Context keys / headers / cookie names
+  application/             Application services: auth (wallet login, passkeys, sessions and JWT) / user (cached reads)
+  domain/                  Entities, Repository interfaces, domain errors, cache keys
   infrastructure/
-    persistence/postgres/  Repository 实现
-    persistence/redisstore/ Redis 存储：会话、登录挑战、限流计数
-    persistence/sqlc/      queries/*.sql + 生成的 db/
-    messaging/             Redis Stream 通知发布 / 消费
-    external/              第三方服务接口
+    persistence/postgres/  Repository implementations
+    persistence/redisstore/ Redis storage: sessions, login challenges, rate-limit counters
+    persistence/sqlc/      queries/*.sql + the generated db/
+    messaging/             Redis Stream notification publishing / consuming
+    external/              Third-party service interfaces
   transport/
     http/                  dto / handler / middleware / router
-    mcp/                   给 AI agent 的 MCP 端点与工具
-    websocket/             WebSocket hub 与 handler
-  scheduler/               worker 定时任务壳 + 示例任务
-  blockchain/              listener 链上监听骨架（订阅逻辑留 TODO）
-pkg/                       可复用基础设施（无业务逻辑）
+    mcp/                   MCP endpoint and tools for AI agents
+    websocket/             WebSocket hub and handler
+  scheduler/               The worker's scheduled-job shell + an example job
+  blockchain/              The listener's on-chain listener skeleton (subscription logic left as a TODO)
+pkg/                       Reusable infrastructure (no business logic)
   core/{config,errors,logger,telemetry,validator}
   http/{response,httputil}
   infra/{database,cache,stream}
   auth/{jwt,wallet}
   util/crypto
-web/                       前端（Vite + React + TypeScript，独立的 pnpm 项目，见 web/README.md）
+web/                       Frontend (Vite + React + TypeScript, a pnpm project of its own, see web/README.md)
   src/                     app / components / core / features / hooks / lib / services / store / types
-  Dockerfile  nginx.conf   前端镜像（构建上下文是 web/）
-config/                    三个二进制各自的 yaml 模板
-deploy/                    生产部署：traefik / server / worker / listener / web / postgres / redis，各自独立 compose
-migrations/                手写 SQL schema（sqlc 的 schema 输入）+ seed/ + upgrades/
-docs/                      文档，入口是 README.md：dev/01-代码规范/（Go 代码规范）、api/openapi.yaml（接口的唯一事实来源）
-sqlc.yaml                  sqlc 生成配置
+  Dockerfile  nginx.conf   Frontend image (the build context is web/)
+config/                    YAML templates, one per binary
+deploy/                    Production deployment: traefik / server / worker / listener / web / postgres / redis, each its own compose
+migrations/                Hand-written SQL schema (sqlc's schema input) + seed/ + upgrades/
+docs/                      Docs, starting at README.md: dev/01-代码规范/ (Go code style guide), api/openapi.yaml (the single source of truth for the API)
+sqlc.yaml                  sqlc generation config
 ```
 
-## 快速开始
+## Quick Start
 
-需要 Go 1.27、Node（版本以 `web/Dockerfile` 为准）+ pnpm、Docker。
+Requires Go 1.27, Node (the version in `web/Dockerfile` is the one that counts) + pnpm, and Docker.
 
 ```bash
-# 1. 起本地依赖（PostgreSQL + Redis）
+# 1. Start local dependencies (PostgreSQL + Redis)
 docker compose up -d
 
-# 2. 安装依赖 & 开发工具
+# 2. Install dependencies & dev tools
 go mod download
 make install-tools          # air + sqlc + golangci-lint
-make install-web            # 前端依赖（pnpm）
+make install-web            # frontend dependencies (pnpm)
 
-# 3. 初始化数据库（可重复执行）
+# 3. Initialize the database (safe to run again)
 make init-sql
 
-# 4. 开发（热重载，分别在不同终端）
+# 4. Develop (hot reload, each in its own terminal)
 make dev            # server  :8080
-make dev-web        # 前端    :5173（/api、/health 代理到 server）
+make dev-web        # frontend :5173 (/api, /health proxied to server)
 make dev-worker     # worker
 make dev-listener   # listener
 
-# 5. 验证：打开 http://localhost:5173/example ，「后端健康检查」应显示正常
-curl localhost:8080/health          # 直连 server
-curl localhost:5173/health          # 经 Vite 代理，结果相同
+# 5. Verify: open http://localhost:5173/example ; the backend health check should report healthy
+curl localhost:8080/health          # straight to server
+curl localhost:5173/health          # through the Vite proxy, same result
 ```
 
-本机 5432 / 6379 被占用时，用同名环境变量同时改 compose 和应用的端口：
+When ports 5432 / 6379 are taken on your machine, change the ports of both compose and the app with the same environment variables:
 
 ```bash
 DATABASE_PORT=55432 REDIS_PORT=56379 docker compose up -d
@@ -125,243 +129,243 @@ DATABASE_PORT=55432 REDIS_PORT=56379 make init-sql
 DATABASE_PORT=55432 REDIS_PORT=56379 make dev
 ```
 
-server 不在 8080 时：`DEV_API_PROXY_TARGET=http://localhost:18080 make dev-web`。
-`.claude/launch.json` 给 Claude 桌面版的预览面板用，提供 `server` 和 `web` 两个启动项。
-每项前提的检查命令、测试怎么跑、怎么收尾，见 [`docs/dev/03-本地开发.md`](docs/dev/03-本地开发.md)。
+When the server is not on 8080: `DEV_API_PROXY_TARGET=http://localhost:18080 make dev-web`.
+`.claude/launch.json` is for the preview panel of the Claude desktop app, with two launch configurations: `server` and `web`.
+How to check each prerequisite, how to run the tests and how to wrap up: [`docs/dev/03-本地开发.md`](docs/dev/03-本地开发.md).
 
-## 接口约定
+## API Conventions
 
-前后端共用一套约定，写在 [`docs/api/openapi.yaml`](docs/api/openapi.yaml) 里，它是接口的唯一事实来源（查看方式与接口一览见 [`docs/api/README.md`](docs/api/README.md)）。
-后端的实现在 `internal/transport/http` 与 `pkg/http/response`，前端的实现在 `web/src/lib/api`：
+The backend and the frontend share one set of conventions, written in [`docs/api/openapi.yaml`](docs/api/openapi.yaml), the single source of truth for the API (how to view it, and a list of the endpoints: [`docs/api/README.md`](docs/api/README.md)).
+The backend implements them in `internal/transport/http` and `pkg/http/response`, the frontend in `web/src/lib/api`:
 
-- 接口前缀 `/api/v1`，JSON 字段 snake_case（前端的 `request` 自动与 camelCase 互转），实体 ID 是 UUID 字符串。
-- 登录后 access / refresh token 以 HttpOnly Cookie（`access_token` / `refresh_token`）下发，也接受 `Authorization: Bearer <token>`；
-  前端遇到 401 自动调一次 `POST /api/v1/auth/refresh` 再重放原请求。
-- 每次登录是一个会话：登出、`logout-all`、refresh token 被用了两次都会结束会话，它的令牌立即失效。refresh token 只能用一次，每次续期换新的；
-  access token 有效期短（默认 30 分钟），因为只拿公钥验签的服务看不到吊销。
-- 登录方式：钱包（Sign-In with Ethereum，前端原样签名 nonce 接口返回的 `message`，每条消息只能用一次）和 passkey（WebAuthn，已有账号的附加登录方式）。
-- 限流按客户端 IP 计数，超出时返回 `429`（reason `RATE_LIMIT_EXCEEDED`）和 `Retry-After` 头；取 nonce、登录、续期的额度比其它接口更严。
-  跨源的前端也读得到 `Retry-After` 和 `X-Request-ID`（列在 `Access-Control-Expose-Headers` 里）。
-- 错误按 Google 的 API 错误模型：`{"error": {"code": <HTTP 状态码>, "message": "...", "status": "NOT_FOUND", "details": [{"@type": "…ErrorInfo", "reason": "USER_NOT_FOUND", "domain": "dexter"}]}}`。
-  前端按 `reason` 做分支和翻译；reason 集中在 `pkg/core/errors/codes.go`。
-- `GET /health` 返回 `{"status": "ok" | "degraded", "checks": {"db": bool, "redis": bool}}`，任一依赖不可用时为 503。
-- 令牌是 EdDSA（Ed25519）签名的 JWT，带 `iss`、`sub`（用户 ID）、`exp`、`iat`、`token_type`、`sid`（会话），refresh token 另带 `jti`。只有 server 持有私钥；
-  其它服务用 `GET /.well-known/jwks.json` 里的公钥在本地验签，不共享密钥。
-- CSRF 由后端按请求来源拦截（`Sec-Fetch-Site` / `Origin`），前端不带 token；同域部署不需要任何配置。
-- 响应里的可选字段没有值时不出现，不会是 `null`；列表没有元素时是 `[]`。
-- 请求没通过校验返回 `400`（reason `INVALID_REQUEST`），`message` 里写明字段和原因；分页列表用 `page` / `page_size`，响应是 `{list, total, page, page_size}`。
-- 每个响应带 `X-Request-ID` 头（请求里带了就沿用，否则由 server 生成），和服务端日志里的 `request_id` 一致。
-- 链路追踪（OpenTelemetry）：请求带了合法的 `traceparent` 头（W3C Trace Context）就加入那条 trace，否则新开一条，日志带 `trace_id` / `span_id`；打开 `telemetry.enabled` 后 span 和指标经 OTLP 发给 collector（见下面的「可观测性」）。
+- API prefix `/api/v1`, JSON fields in snake_case (the frontend's `request` converts to and from camelCase automatically), entity IDs are UUID strings.
+- After login, the access / refresh tokens are issued as HttpOnly cookies (`access_token` / `refresh_token`); `Authorization: Bearer <token>` is accepted too;
+  on a 401 the frontend calls `POST /api/v1/auth/refresh` once and replays the original request.
+- Every login is a session: logout, `logout-all`, or a refresh token used twice ends the session, and its tokens stop working at once. A refresh token works once, and every refresh issues a new one;
+  access tokens are short-lived (30 minutes by default), because services that verify with the public key alone can't see revocations.
+- Login methods: wallet (Sign-In with Ethereum; the frontend signs the `message` returned by the nonce endpoint unchanged, and each message works once) and passkey (WebAuthn, an additional way to sign in to an existing account).
+- Rate limits are counted per client IP; over the limit the API answers `429` (reason `RATE_LIMIT_EXCEEDED`) with a `Retry-After` header; getting a nonce, logging in and refreshing have stricter limits than the other endpoints.
+  A cross-origin frontend can read `Retry-After` and `X-Request-ID` too (they are listed in `Access-Control-Expose-Headers`).
+- Errors follow Google's API error model: `{"error": {"code": <HTTP status code>, "message": "...", "status": "NOT_FOUND", "details": [{"@type": "…ErrorInfo", "reason": "USER_NOT_FOUND", "domain": "dexter"}]}}`.
+  The frontend branches and translates on `reason`; the reasons live in `pkg/core/errors/codes.go`.
+- `GET /health` returns `{"status": "ok" | "degraded", "checks": {"db": bool, "redis": bool}}`, and 503 when any dependency is unavailable.
+- Tokens are JWTs signed with EdDSA (Ed25519), carrying `iss`, `sub` (the user ID), `exp`, `iat`, `token_type` and `sid` (the session); refresh tokens also carry `jti`. Only the server holds the private key;
+  other services verify tokens locally with the public keys from `GET /.well-known/jwks.json`, and no secret is shared.
+- CSRF is blocked by the backend based on where a request comes from (`Sec-Fetch-Site` / `Origin`); the frontend sends no token, and a same-domain deployment needs no configuration.
+- Optional fields without a value are left out of responses, never `null`; an empty list is `[]`.
+- A request that fails validation gets `400` (reason `INVALID_REQUEST`), with the field and the reason in `message`; paged lists take `page` / `page_size` and respond with `{list, total, page, page_size}`.
+- Every response carries an `X-Request-ID` header (the one the request sent, otherwise generated by the server), matching `request_id` in the server logs.
+- Tracing (OpenTelemetry): a request with a valid `traceparent` header (W3C Trace Context) joins that trace, otherwise a new one starts, and the logs carry `trace_id` / `span_id`; with `telemetry.enabled` on, spans and metrics go to a collector over OTLP (see "Observability" below).
 
-对外契约里不能随便改的部分（错误体、令牌、钱包登录消息、分页等）另写在 [`docs/api/contract.yaml`](docs/api/contract.yaml)，契约测试按它检查后端和前端。
-后端脚手架之间（`dexter-full`、`dexter-go`、`dexter-python`）的这份文件逐字节相同，`make contract-check` 比较同级目录下的副本。 <!-- scaffold-only -->
+The parts of the public contract that must not change casually (error body, tokens, the wallet login message, paging, etc.) are also written down in [`docs/api/contract.yaml`](docs/api/contract.yaml); the contract tests check the backend and the frontend against it.
+This file is byte-for-byte identical across the backend scaffolds (`dexter-full`, `dexter-go`, `dexter-python`); `make contract-check` compares the copies in sibling directories. <!-- scaffold-only -->
 
-规范和两边代码的一致性由测试保证：`make test` 检查后端的路由、DTO 与规范一致，`make test-web` 检查前端的生成类型没有过期、手写类型与规范一致。
-改接口时先改 `openapi.yaml`，再改后端，然后 `make gen-api` 重新生成前端类型，三者在同一次改动里完成。
+Tests keep the spec and the code on both sides consistent: `make test` checks that the backend's routes and DTOs match the spec, and `make test-web` checks that the frontend's generated types are not stale and its hand-written types match the spec.
+To change the API, change `openapi.yaml` first, then the backend, then run `make gen-api` to regenerate the frontend types, all three in the same change.
 
-## 核心 API
+## Core APIs
 
-| 方法 | 路径 | 说明 |
+| Method | Path | Description |
 | --- | --- | --- |
-| GET | `/health` | 存活 + DB / Redis 探测（失败返回 503） |
-| POST | `/api/v1/auth/wallet/nonce` | 获取钱包登录要签名的消息（Sign-In with Ethereum） |
-| POST | `/api/v1/auth/wallet/login` | 钱包登录（首次自动注册） |
-| POST | `/api/v1/auth/passkey/options`、`/api/v1/auth/passkey/login` | passkey 登录（两步） |
-| POST | `/api/v1/auth/refresh` | 用 refresh cookie 换新 token（refresh token 只能用一次） |
-| POST | `/api/v1/auth/logout` | 结束当前会话并清除认证 cookie |
-| POST | `/api/v1/auth/logout-all` | 结束当前用户的全部会话（需登录） |
-| POST / GET / DELETE | `/api/v1/passkeys`、`/api/v1/passkeys/registration/options`、`/api/v1/passkeys/:id` | 注册、列出、删除自己的 passkey（需登录） |
-| POST / GET / PUT / DELETE | `/api/v1/api-keys`、`/api/v1/api-keys/:id/revoke`、`/api/v1/api-keys/:id` | 创建、列出、吊销、删除自己的 API Key（需登录；secret 只在创建时返回一次） |
-| GET | `/api/v1/users/me`、`/api/v1/users/:id` | 当前用户 / 指定用户（需登录） |
-| POST | `/mcp` | 给 AI agent 的 MCP 端点（`mcp.enabled` 打开时才有；凭证是 API Key，或用户通过 OAuth 授权的令牌） |
-| GET / POST | `/oauth/authorize`、`/oauth/token`、`/.well-known/oauth-authorization-server`、`/.well-known/oauth-protected-resource[/mcp]` | `/mcp` 的 OAuth 2.1 授权服务器：发现文档、同意页、令牌端点 |
-| WS | `/ws?user_id=<id>` | 订阅 `user:<id>` 频道的通知；`GET /ws/stats` 看连接数 |
+| GET | `/health` | Liveness + DB / Redis probes (503 on failure) |
+| POST | `/api/v1/auth/wallet/nonce` | Get the message to sign for wallet login (Sign-In with Ethereum) |
+| POST | `/api/v1/auth/wallet/login` | Wallet login (registers the user on first login) |
+| POST | `/api/v1/auth/passkey/options`, `/api/v1/auth/passkey/login` | Passkey login (two steps) |
+| POST | `/api/v1/auth/refresh` | Trade the refresh cookie for new tokens (a refresh token works once) |
+| POST | `/api/v1/auth/logout` | End the current session and clear the auth cookies |
+| POST | `/api/v1/auth/logout-all` | End every session of the current user (login required) |
+| POST / GET / DELETE | `/api/v1/passkeys`, `/api/v1/passkeys/registration/options`, `/api/v1/passkeys/:id` | Register, list and delete your own passkeys (login required) |
+| POST / GET / PUT / DELETE | `/api/v1/api-keys`, `/api/v1/api-keys/:id/revoke`, `/api/v1/api-keys/:id` | Create, list, revoke and delete your own API keys (login required; the secret is returned only once, at creation) |
+| GET | `/api/v1/users/me`, `/api/v1/users/:id` | Current user / a given user (login required) |
+| POST | `/mcp` | MCP endpoint for AI agents (only when `mcp.enabled` is on; credentials: an API key, or a token the user granted through OAuth) |
+| GET / POST | `/oauth/authorize`, `/oauth/token`, `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource[/mcp]` | The OAuth 2.1 authorization server for `/mcp`: discovery documents, consent page, token endpoint |
+| WS | `/ws?user_id=<id>` | Subscribe to notifications on the `user:<id>` channel; `GET /ws/stats` shows the connection count |
 
-> 注意：`/ws` 还没有身份校验（只读 query 里的 `user_id`），上线前必须补齐。
-> 因此 `deploy/traefik/dynamic.yaml` 默认不把 `/ws` 路由到公网，补齐身份校验后再按文件里的注释放开。
+> Note: `/ws` does not authenticate yet (it only reads `user_id` from the query); this must be fixed before going live.
+> That is why `deploy/traefik/dynamic.yaml` does not route `/ws` to the internet by default; once authentication is in place, open it up following the comments in that file.
 
-### 让 AI agent 接入（MCP + OAuth）
+### Connecting AI agents (MCP + OAuth)
 
-`POST /mcp` 只接受用户通过 OAuth 授权给某个客户端的令牌；浏览器登录用的会话令牌在那里不被接受。server 自己就是授权服务器：
+`POST /mcp` only accepts tokens a user granted to a client through OAuth; the session tokens of a browser login are not accepted there. The server is its own authorization server:
 
-1. agent 不带令牌访问 `/mcp`，得到 `401` 和 `WWW-Authenticate` 头，顺着 `/.well-known/oauth-protected-resource/mcp` 和
-   `/.well-known/oauth-authorization-server` 发现授权端点。
-2. agent 把用户的浏览器带到 `/oauth/authorize`（授权码 + PKCE `S256`）。没登录的先被带到 `mcp.oauth.login_url`（附 `return_to`），登录后回来看到同意页。
-3. 用户同意后浏览器带着授权码回到 agent 的 `redirect_uri`，agent 在 `/oauth/token` 换成令牌。令牌只对 `/mcp` 有效；
-   这次授权是用户的一个会话，`logout-all` 会连它一起结束。
+1. The agent calls `/mcp` without a token, gets a `401` with a `WWW-Authenticate` header, and follows `/.well-known/oauth-protected-resource/mcp` and
+   `/.well-known/oauth-authorization-server` to discover the authorization endpoint.
+2. The agent sends the user's browser to `/oauth/authorize` (authorization code + PKCE `S256`). A user who is not signed in is first sent to `mcp.oauth.login_url` (with `return_to`), and comes back to the consent page after signing in.
+3. Once the user consents, the browser returns to the agent's `redirect_uri` with an authorization code, which the agent trades for tokens at `/oauth/token`. The tokens are valid for `/mcp` only;
+   the grant is a session of the user, and `logout-all` ends it along with the others.
 
-没有动态注册：客户端要么写在 `mcp.oauth.clients` 里，要么用 Client ID Metadata Document 表明身份（`client_id` 是它公布的一个 HTTPS 地址，
-`mcp.oauth.client_metadata_documents` 控制是否接受；server 需要能访问外网去取这个文档）。
-自己的脚本不必走这套流程：登录后在 `/api/v1/api-keys` 创建一把 key，请求 `/mcp` 时带 `X-Api-Key` 和 `X-Api-Secret` 即可。
-`mcp.oauth.enabled` 关掉时没有授权服务器，`/mcp` 只认 API Key。
+There is no dynamic registration: a client is either listed in `mcp.oauth.clients`, or identifies itself with a Client ID Metadata Document (its `client_id` is an HTTPS URL it publishes;
+`mcp.oauth.client_metadata_documents` controls whether these are accepted; the server needs internet access to fetch the document).
+Your own scripts don't need this flow: sign in, create a key under `/api/v1/api-keys`, and send `X-Api-Key` and `X-Api-Secret` with requests to `/mcp`.
+With `mcp.oauth.enabled` off there is no authorization server, and `/mcp` accepts API keys only.
 
-## 前端页面
+## Frontend Pages
 
-| 路由 | 内容 |
+| Route | Content |
 | --- | --- |
-| `/` | 首页：技术栈介绍与示例页入口 |
-| `/example` | 示例页：后端健康检查（`GET /health`）、Zustand 持久化计数器、剪贴板 + toast |
+| `/` | Home: an introduction to the tech stack and a link to the example page |
+| `/example` | Example page: backend health check (`GET /health`), a Zustand-persisted counter, clipboard + toast |
 
-前端的结构、模块边界和业务域拆分规则见 [`web/AGENTS.md`](web/AGENTS.md) 与 [`web/src/features/README.md`](web/src/features/README.md)。
+For the frontend's structure, module boundaries and the rules for splitting business domains, see [`web/AGENTS.md`](web/AGENTS.md) and [`web/src/features/README.md`](web/src/features/README.md).
 
-## 配置
+## Configuration
 
-三个二进制共用 `internal/config.Config`，各自加载 `config/config*.yaml`，只读取自己需要的段。
-配置里的任意项都可以用环境变量设置，yaml 里写没写这个 key 都一样（所以密码可以完全不进配置文件）；变量名为 key 路径大写、`.` 换成 `_`：
+The three binaries share `internal/config.Config`; each loads its own `config/config*.yaml` and reads only the sections it needs.
+Any config item can be set with an environment variable, whether or not the YAML has the key (so passwords can stay out of config files entirely); the variable name is the key path in upper case, with `.` replaced by `_`:
 
 ```bash
 JWT_PRIVATE_KEY=... DATABASE_PASSWORD=... REDIS_PASSWORD=... ./bin/server -config config/config.yaml
 ```
 
-令牌用 Ed25519 私钥签名（EdDSA）。开发时不用准备：server 第一次启动会在 `config/jwt.dev.pem`（已 git-ignore）生成一把并一直复用。
-生产环境（`server.mode: release`）没有合法密钥就拒绝启动：`make jwt-key` 生成一把，把打印出的单行形式放进 `JWT_PRIVATE_KEY`，
-或把 PEM 文件挂进容器并设置 `jwt.private_key_file`。
+Tokens are signed with an Ed25519 private key (EdDSA). Nothing to prepare for development: on its first start the server creates one at `config/jwt.dev.pem` (git-ignored) and keeps reusing it.
+In production (`server.mode: release`) the server refuses to start without a valid key: generate one with `make jwt-key` and put the single-line form it prints in `JWT_PRIVATE_KEY`,
+or mount the PEM file into the container and set `jwt.private_key_file`.
 
-轮换签名密钥：
+Rotating the signing key:
 
-1. `make jwt-key` 生成新密钥，换掉 `jwt.private_key`（或 `jwt.private_key_file` 指向的文件）。
-2. 同时把**旧公钥**放进 `jwt.previous_public_keys`（PEM 或单行形式；生成旧密钥时打印过，也可以用 `openssl pkey -in old.pem -pubout` 从旧私钥导出）。
-   旧密钥签的令牌照常可用，仍然受会话约束（登出、`logout-all` 立即生效），续期时换成新密钥签的；新旧公钥都出现在 `/.well-known/jwks.json` 里。
-3. 过了 `jwt.refresh_token_expire`（默认 7 天，旧密钥签的令牌此时已全部过期），把旧公钥从 `previous_public_keys` 里删掉。
+1. Generate a new key with `make jwt-key` and replace `jwt.private_key` (or the file `jwt.private_key_file` points to).
+2. At the same time, put the **old public key** in `jwt.previous_public_keys` (PEM or the single-line form; it was printed when the old key was generated, or export it from the old private key with `openssl pkey -in old.pem -pubout`).
+   Tokens signed with the old key keep working and stay bound to their sessions (logout and `logout-all` take effect at once); a refresh replaces them with tokens signed with the new key; both public keys appear in `/.well-known/jwks.json`.
+3. Once `jwt.refresh_token_expire` has passed (7 days by default; by then every token signed with the old key has expired), remove the old public key from `previous_public_keys`.
 
-不放旧公钥就换密钥，已签发的令牌会立即全部失效（所有人重新登录）。`jwt.trusted_public_keys` 是另一回事：放**其它签发方**的公钥，
-它们的令牌只凭签名通行、在这里没有会话，所以不要把自己的旧公钥放进去，那样旧 access token 在过期前无法吊销。
+Changing the key without listing the old public key invalidates every issued token at once (everyone has to sign in again). `jwt.trusted_public_keys` is a different thing: it holds the public keys of **other issuers**,
+whose tokens pass on their signature alone and have no session here, so don't put your own old public key there: old access tokens could then not be revoked before they expire.
 
-登录相关的配置只在 server 的 YAML 里（`config/config.yaml`、`deploy/server/config.yaml`）：
+Login-related config lives only in the server's YAML (`config/config.yaml`, `deploy/server/config.yaml`):
 
-| 配置段 | 作用 | 要注意的 |
+| Section | What it does | Watch out for |
 | --- | --- | --- |
-| `jwt.access_token_expire` | access token 有效期，默认 `30m` | 只拿公钥验签的服务看不到登出，不要调长 |
-| `siwe` | 钱包登录消息里的站点（`domain` / `uri`）、说明、链 ID、nonce 有效期 | `domain` / `uri` 要和前端页面一致，否则钱包会警告用户 |
-| `passkey` | WebAuthn 的 `rp_id`、`rp_name`、允许的页面 `origins`、challenge 有效期 | `rp_id` 是前端的域名，上线后改动会让已注册的 passkey 全部失效 |
-| `rate_limit` | 按客户端 IP 的限流：`auth`（取 nonce、登录、续期）和 `api`（`/api/v1` 全部接口和 `/mcp`）两条规则；`timeout`（默认 `200ms`）是单次计数查询的上限，超时就放行 | 在反向代理后面必须配 `server.trusted_proxies`，否则所有客户端共用代理的地址和同一个额度 |
-| `mcp.enabled` | 是否注册 `POST /mcp` | 部署模板默认关闭；打开时 `mcp.oauth.enabled` 也必须打开 |
-| `mcp.oauth` | `/mcp` 的 OAuth 授权：`issuer`（API 对外的地址，只有协议和主机）、`login_url`（前端登录页）、`client_metadata_documents`、`clients`（预先登记的客户端） | `issuer` 在 release 模式必须是 https；同域部署时就是站点的地址，网关要把 `/mcp`、`/oauth/`、`/.well-known/` 转给 server |
+| `jwt.access_token_expire` | Access token lifetime, default `30m` | Services that verify with the public key alone can't see logouts; don't make it longer |
+| `siwe` | The site in the wallet login message (`domain` / `uri`), the statement, the chain ID, the nonce lifetime | `domain` / `uri` must match the frontend pages, or wallets warn the user |
+| `passkey` | WebAuthn `rp_id`, `rp_name`, the allowed page `origins`, the challenge lifetime | `rp_id` is the frontend's domain; changing it after launch invalidates every registered passkey |
+| `rate_limit` | Rate limits per client IP, two rules: `auth` (getting a nonce, logging in, refreshing) and `api` (every `/api/v1` endpoint and `/mcp`); `timeout` (default `200ms`) caps a single counter lookup, and a lookup that times out lets the request through | Behind a reverse proxy, `server.trusted_proxies` must be set, or every client shares the proxy's address and one quota |
+| `mcp.enabled` | Whether `POST /mcp` is registered | Off by default in the deploy templates; when it is on, `mcp.oauth.enabled` must be on too |
+| `mcp.oauth` | OAuth authorization for `/mcp`: `issuer` (the API's public address, scheme and host only), `login_url` (the frontend's login page), `client_metadata_documents`, `clients` (pre-registered clients) | `issuer` must be https in release mode; in a same-domain deployment it is the site's address, and the gateway must send `/mcp`, `/oauth/` and `/.well-known/` to the server |
 
-`siwe`、`passkey` 配置不合法时 server 拒绝启动。会话、登录挑战和限流计数都在 Redis 里，多个 server 副本共享。
+The server refuses to start when the `siwe` or `passkey` config is invalid. Sessions, login challenges and rate-limit counters all live in Redis, shared by every server replica.
 
-主键是应用层生成的 UUIDv7（标准库 `uuid`），实例之间不需要分配机器号。
+Primary keys are UUIDv7 generated in the application (the standard library's `uuid`), so instances need no machine IDs assigned.
 
-### 可观测性（OpenTelemetry）
+### Observability (OpenTelemetry)
 
-三个二进制的 YAML 里都有 `telemetry` 段（环境变量 `TELEMETRY_ENABLED`、`TELEMETRY_ENDPOINT`、`TELEMETRY_SERVICE_NAME`、`TELEMETRY_SAMPLE_RATIO`）：
+The YAML of each of the three binaries has a `telemetry` section (environment variables `TELEMETRY_ENABLED`, `TELEMETRY_ENDPOINT`, `TELEMETRY_SERVICE_NAME`, `TELEMETRY_SAMPLE_RATIO`):
 
 ```yaml
 telemetry:
-  enabled: false                      # 是否把 span 和指标经 OTLP/HTTP 发给 collector；trace ID 的传递和日志不受它影响
-  endpoint: "http://localhost:4318"   # collector 的 OTLP/HTTP 基地址
-  service_name: ""                    # 留空取二进制的名字（server / worker / listener）
-  sample_ratio: 1.0                   # 新 trace 的采样比例；调用方做过采样决定的沿用对方的
+  enabled: false                      # whether to send spans and metrics to a collector over OTLP/HTTP; trace ID propagation and logs don't depend on it
+  endpoint: "http://localhost:4318"   # the collector's OTLP/HTTP base URL
+  service_name: ""                    # empty: the binary's name (server / worker / listener)
+  sample_ratio: 1.0                   # sampling ratio for new traces; a caller's sampling decision is followed
 ```
 
-- 关着（默认）时也有 trace ID：每个请求的日志带 `trace_id` / `span_id`，`traceparent` 照常接收和往下游传，只是不记录、不导出 span。
-- 打开后：每个 HTTP 请求一个 server span（`/health` 除外），worker 的每次 Job 运行、server 消费的每条 Stream 消息各一个 span，它们发出的 PostgreSQL 语句和 Redis 命令是下面的子 span；
-  指标有 HTTP 请求耗时（`http.server.request.duration`）、pgx 连接池、Redis 连接池和 Go runtime，每 60 秒导出一次。
-- `enabled: true` 而 `endpoint` 为空或格式不对时拒绝启动。collector 连不上不影响服务：导出在后台重试，失败只记一条 `Telemetry error` 的 WARN；退出时最多等 5 秒把缓冲的数据发完。
-- 不导出敏感内容：没有请求头、查询串、请求体，SQL 只有语句文本没有参数值，Redis 只有命令名，panic 只有类型和堆栈。
-- 本地看效果：起一个带 OTLP/HTTP 入口（4318 端口）的 collector 或 Jaeger，把 `telemetry.enabled` 设成 `true` 再启动 server。
-- 网关在公网入口处应当去掉或改写客户端带来的 `traceparent`：带「已采样」标记的请求会绕过 `sample_ratio` 被完整记录。
+- Trace IDs exist even when it is off (the default): every request's logs carry `trace_id` / `span_id`, and `traceparent` is accepted and passed downstream as usual; spans are just not recorded or exported.
+- When it is on: one server span per HTTP request (except `/health`), one span for each job run in the worker and each Stream message the server consumes, with the PostgreSQL statements and Redis commands they issue as child spans;
+  metrics cover HTTP request duration (`http.server.request.duration`), the pgx connection pool, the Redis connection pool and the Go runtime, exported every 60 seconds.
+- With `enabled: true` and an empty or malformed `endpoint`, the binary refuses to start. An unreachable collector does not affect the service: exporting retries in the background, and a failure only logs one `Telemetry error` WARN; on exit it waits at most 5 seconds to flush the buffered data.
+- Nothing sensitive is exported: no request headers, query strings or request bodies; SQL carries only the statement text without parameter values, Redis only the command name, and a panic only its type and stack.
+- To see it locally: run a collector or Jaeger with an OTLP/HTTP receiver (port 4318), set `telemetry.enabled` to `true`, then start the server.
+- At the public entry point, the gateway should strip or rewrite any `traceparent` that clients send: a request carrying the "sampled" flag bypasses `sample_ratio` and is recorded in full.
 
-排查 goroutine 泄漏或性能问题时，给 server 设置 `server.pprof_addr`（如 `127.0.0.1:6060`）开启独立的 pprof 监听，包含 `/debug/pprof/goroutineleak`；默认关闭，不要对公网暴露。
+To investigate goroutine leaks or performance problems, set `server.pprof_addr` (e.g. `127.0.0.1:6060`) on the server to start a separate pprof listener, including `/debug/pprof/goroutineleak`; it is off by default, and must not be exposed to the internet.
 
-`cors.allowed_origins` 同时是 CSRF 防护的可信来源：浏览器发起的跨源写请求只有来源在列表中才放行，否则返回 403。
-默认的同域部署下前端请求是同源的，不依赖这个列表；另有跨源的前端时才需要把它的 origin 加进去。
+`cors.allowed_origins` is also the list of trusted origins for CSRF protection: a cross-origin write request from a browser is let through only if its origin is in the list, otherwise it gets 403.
+In the default same-domain deployment the frontend's requests are same-origin and don't depend on this list; add an origin only when there is another, cross-origin frontend.
 
-前端的配置见 `web/.env.example`：`VITE_API_BASE_URL`（留空 = 同源）和只给开发服务器用的 `DEV_API_PROXY_TARGET`。
+The frontend's config is in `web/.env.example`: `VITE_API_BASE_URL` (empty = same origin) and `DEV_API_PROXY_TARGET`, used only by the dev server.
 
-## 开发命令
+## Development Commands
 
 ```bash
-make fmt && make lint && make test   # Go：格式化 / golangci-lint / 单元测试
-make test-web                        # 前端：生成类型是否过期 + ESLint + tsc + Vitest + Prettier 检查
-make gen-api                         # 改了 docs/api/openapi.yaml 后重新生成前端类型
-make build-all                       # 全部 Go 二进制 → bin/
-make build-web                       # 前端类型检查 + 构建 → web/dist
-make test-db                         # 起一个一次性的 PostgreSQL 容器，跑需要真实数据库的测试（repository、事务、组装的启动测试）
-make sqlc                            # 改了 migrations/*.sql 或 internal/infrastructure/persistence/sqlc/queries/*.sql 后
-make new-domain order                # 按 migrations/ 里的建表语句生成一个业务域：sqlc、repository、service、DTO、handler、路由、测试和 OpenAPI
-make new-project NAME=shop DIR=../shop   # 从这个脚手架创建一个新项目（可选 MODULE=、TITLE=）（scaffold-only）
-make check-new-project               # 检查建出来的新项目里没有脚手架的痕迹（scaffold-only）
-make jwt-key                         # 生成一把令牌签名密钥（Ed25519），打印公钥、密钥 ID 和单行形式
+make fmt && make lint && make test   # Go: format / golangci-lint / unit tests
+make test-web                        # Frontend: stale generated types + ESLint + tsc + Vitest + Prettier check
+make gen-api                         # Regenerate the frontend types after changing docs/api/openapi.yaml
+make build-all                       # All Go binaries → bin/
+make build-web                       # Frontend type check + build → web/dist
+make test-db                         # Start a throwaway PostgreSQL container and run the tests that need a real database (repositories, transactions, the wiring's startup test)
+make sqlc                            # After changing migrations/*.sql or internal/infrastructure/persistence/sqlc/queries/*.sql
+make new-domain order                # Generate a business domain from its CREATE TABLE in migrations/: sqlc, repository, service, DTO, handler, routes, tests and OpenAPI
+make new-project NAME=shop DIR=../shop   # Create a new project from this scaffold (optional MODULE=, TITLE=) (scaffold-only)
+make check-new-project               # Check that a newly created project has no trace of the scaffold (scaffold-only)
+make jwt-key                         # Generate a token signing key (Ed25519); prints the public key, the key ID and the single-line form
 ```
 
-`make help` 列出全部命令。
+`make help` lists every command.
 
-## 镜像
+## Images
 
 ```bash
-make docker-all                # 全部镜像，默认标签 localhost/dexter-full/<unit>:local
-make docker-server             # 单个 Go 镜像；同理 docker-worker / docker-listener
-make docker-web                # 前端镜像（nginx 托管 web/dist）
+make docker-all                # All images, default tag localhost/dexter-full/<unit>:local
+make docker-server             # A single Go image; likewise docker-worker / docker-listener
+make docker-web                # Frontend image (nginx serving web/dist)
 ```
 
-- Go 镜像用 `cmd/<bin>/Dockerfile`，构建上下文是仓库根目录，只拷贝 `cmd/`、`internal/`、`pkg/`（`web/` 被根目录 `.dockerignore` 挡在外面）；
-  配置不进镜像，运行时挂载各单元的 `config.yaml`。
-- 前端镜像用 `web/Dockerfile`，构建上下文是 `web/`：Node 阶段 `pnpm build`，nginx 阶段托管 `dist/`（`/assets/` 长缓存，其余路径回落 `index.html` 且不缓存）。
+- Go images use `cmd/<bin>/Dockerfile` with the repository root as the build context, and copy only `cmd/`, `internal/` and `pkg/` (`web/` is kept out by the root `.dockerignore`);
+  config is not baked into the images: each unit's `config.yaml` is mounted at run time.
+- The frontend image uses `web/Dockerfile` with `web/` as the build context: a Node stage runs `pnpm build`, and an nginx stage serves `dist/` (`/assets/` is cached long-term; every other path falls back to `index.html`, uncached).
 
-## 部署
+## Deployment
 
-生产部署配置在 `deploy/`：按运行单元拆成独立 compose 项目，共用 Docker 网络 `dexter-full-network`。
+Production deployment lives in `deploy/`: one compose project per runtime unit, all sharing the Docker network `dexter-full-network`.
 
-| 目录 | 运行单元 | 说明 |
+| Directory | Runtime unit | Notes |
 | --- | --- | --- |
-| `deploy/traefik/` | 反向代理 | 80/443 入口、Let's Encrypt 证书；负责创建 `dexter-full-network`；按路径把请求分给 server 和 web |
-| `deploy/server/` | server | 从镜像仓库拉取镜像，挂载 `deploy/server/config.yaml` |
-| `deploy/worker/` | worker | 同上，挂载 `deploy/worker/config.yaml`；单实例运行 |
-| `deploy/listener/` | listener | 同上，挂载 `deploy/listener/config.yaml`；单实例运行 |
-| `deploy/web/` | 前端 | nginx 托管 `web/` 的构建产物，无状态、无配置文件 |
-| `deploy/postgres/` | 自建 PostgreSQL | 数据放命名卷，端口只绑定回环地址 |
-| `deploy/redis/` | 自建 Redis | ACL 用户 + RDB/AOF，端口只绑定回环地址 |
+| `deploy/traefik/` | Reverse proxy | Entry point on 80/443, Let's Encrypt certificates; creates `dexter-full-network`; routes requests to server and web by path |
+| `deploy/server/` | server | Pulls the image from the registry, mounts `deploy/server/config.yaml` |
+| `deploy/worker/` | worker | Same, mounts `deploy/worker/config.yaml`; runs as a single instance |
+| `deploy/listener/` | listener | Same, mounts `deploy/listener/config.yaml`; runs as a single instance |
+| `deploy/web/` | Frontend | nginx serving the build output of `web/`; stateless, no config file |
+| `deploy/postgres/` | Self-hosted PostgreSQL | Data in a named volume; port bound to loopback only |
+| `deploy/redis/` | Self-hosted Redis | ACL user + RDB/AOF; port bound to loopback only |
 
-- **同域**：前端和 API 用同一个域名，`deploy/traefik/dynamic.yaml` 把 `/api`、`/health` 以及 `/mcp`、`/oauth/`、`/.well-known/`（MCP 和它的 OAuth 端点）转给 server，其余路径转给 web。
-  这个域名要和 `deploy/server/config.yaml` 的 `cookie.domain`、`cors.allowed_origins`、`siwe.domain` / `siwe.uri`、`passkey.rp_id` / `passkey.origins`、`mcp.oauth.issuer` / `mcp.oauth.login_url` 保持一致。
-- `server` / `worker` / `listener` 通过服务名 `postgres`、`redis` 访问自建基础设施。
-- `.github/workflows/deploy.yml`：推送到 `testnet` 分支（或手动触发）时，按变更构建 ARM64 镜像推送 ECR（`internal/`、`pkg/`、`go.mod` 变了构建全部 Go 单元，
-  `cmd/<bin>/` 变了构建对应单元，`web/` 变了构建前端），rsync `deploy/` 到服务器的 `/srv/dexter-full`，再按变更单元 `docker compose up -d`；
-  只改了 `deploy/<unit>/config.yaml` 的单元只重启。`postgres/`、`redis/` 由人工启停，首次部署步骤见各目录 README。
-- 仓库需要配置：变量 `ECR_REGISTRY`（可选 `AWS_REGION`），密钥 `AWS_KEY`、`AWS_SECRET`、`SSH_PRIVATE_KEY`、`SSH_HOST`；ECR 里预先建好
-  `dexter-full/server`、`dexter-full/worker`、`dexter-full/listener`、`dexter-full/web` 四个仓库。
-- 各单元 `config.yaml` 里的 `change-me` 与 `example.com`、`deploy/traefik/dynamic.yaml` 里的 `example.com` 都是占位，部署前必须替换
-  （私有仓库直接作为生产配置源）。
-- `deploy/server/config.yaml` 的 `jwt.private_key` 是令牌签名密钥，占位值会让 server 拒绝启动：用 `make jwt-key` 生成后填入，
-  或改用环境变量 `JWT_PRIVATE_KEY` / 挂载文件加 `jwt.private_key_file`。
+- **Same domain**: the frontend and the API share one domain; `deploy/traefik/dynamic.yaml` sends `/api`, `/health`, plus `/mcp`, `/oauth/` and `/.well-known/` (MCP and its OAuth endpoints) to the server, and every other path to web.
+  This domain must match `cookie.domain`, `cors.allowed_origins`, `siwe.domain` / `siwe.uri`, `passkey.rp_id` / `passkey.origins` and `mcp.oauth.issuer` / `mcp.oauth.login_url` in `deploy/server/config.yaml`.
+- `server` / `worker` / `listener` reach the self-hosted infrastructure by the service names `postgres` and `redis`.
+- `.github/workflows/deploy.yml`: on a push to the `testnet` branch (or a manual run), builds ARM64 images for what changed and pushes them to ECR (a change in `internal/`, `pkg/` or `go.mod` builds every Go unit,
+  a change in `cmd/<bin>/` builds that unit, a change in `web/` builds the frontend), rsyncs `deploy/` to `/srv/dexter-full` on the server, then runs `docker compose up -d` for each changed unit;
+  a unit where only `deploy/<unit>/config.yaml` changed is just restarted. `postgres/` and `redis/` are started and stopped by hand; the first-deployment steps are in each directory's README.
+- The repository needs: the variable `ECR_REGISTRY` (optionally `AWS_REGION`), the secrets `AWS_KEY`, `AWS_SECRET`, `SSH_PRIVATE_KEY` and `SSH_HOST`; and four repositories created in ECR beforehand:
+  `dexter-full/server`, `dexter-full/worker`, `dexter-full/listener` and `dexter-full/web`.
+- `change-me` and `example.com` in each unit's `config.yaml`, and `example.com` in `deploy/traefik/dynamic.yaml`, are placeholders that must be replaced before deploying
+  (the private repository serves directly as the source of the production config).
+- `jwt.private_key` in `deploy/server/config.yaml` is the token signing key, and the placeholder makes the server refuse to start: generate one with `make jwt-key` and fill it in,
+  or use the environment variable `JWT_PRIVATE_KEY` / a mounted file plus `jwt.private_key_file` instead.
 
-首次部署顺序：`traefik` → `postgres` / `redis`（手写 `.env`）→ 初始化 schema（见 `deploy/postgres/README.md`）→ `server` / `worker` / `listener` → `web`。
+First-deployment order: `traefik` → `postgres` / `redis` (hand-written `.env`) → initialize the schema (see `deploy/postgres/README.md`) → `server` / `worker` / `listener` → `web`.
 
-本地开发仍用根目录 `docker-compose.yaml` 起 PostgreSQL + Redis（只服务开发，不参与部署）。
+Local development still uses the root `docker-compose.yaml` to start PostgreSQL + Redis (for development only, not part of deployment).
 
 <!-- scaffold-only:begin -->
-## 基于它开一个新项目
+## Start a new project from it
 
-`make new-project NAME=shop DIR=../shop [MODULE=github.com/you/shop] [TITLE="Shop"]`：拷贝、改名、`git init`，新项目里不留脚手架的任何痕迹。
-之后替换 `deploy/` 里的 `example.com` 和 `change-me`。规则和标记的写法见 [`docs/dev/01-代码规范/`](docs/dev/01-代码规范/07-工具链.md) 第 13 章。
+`make new-project NAME=shop DIR=../shop [MODULE=github.com/you/shop] [TITLE="Shop"]`: copies, renames and runs `git init`; nothing of the scaffold is left in the new project.
+Then replace `example.com` and `change-me` in `deploy/`. The rules and how to write the markers: chapter 13 of [`docs/dev/01-代码规范/`](docs/dev/01-代码规范/07-工具链.md).
 <!-- scaffold-only:end -->
 
-## 只要后端
+## Backend only
 
-不需要前端（纯 API、配别的前端或 App）时，去掉前端部分，后端的代码和命令不受影响：
+When you don't need the frontend (an API only, or paired with another frontend or an app), remove the frontend part; the backend's code and commands are unaffected:
 
-1. 删除 `web/`、`deploy/web/`，以及 `.claude/launch.json` 里的 `web` 启动项。
-2. `Makefile`：删掉 `dev-web`、`install-web`、`build-web`、`test-web`、`docker-web` 及其帮助文案，`docker-all` 和 `clean` 里去掉 web。
-3. `.dockerignore`、`.gitignore`：删掉前端那一段。
-4. `deploy/traefik/dynamic.yaml`：删掉 `web` 路由和 `web` 服务，`api` 路由的规则只留域名（如 `` Host(`api.example.com`) ``）。
-   前端在别的域名时，把它的 origin 写进 `deploy/server/config.yaml` 的 `cors.allowed_origins`，`cookie.domain` 用两边共同的父域。
-5. `.github/workflows/deploy.yml`：`ALL_SERVICES` 去掉 `web`，删掉 `web/` 变更检测和 `build-web` 任务，`deploy` 的 `needs` / `if` 里去掉 `build-web`。
-6. 删掉 `Makefile` 的 `gen-api`；`docs/api/openapi.yaml` 和后端同步测试（`router/openapi_test.go`）保留不动，它们不依赖前端。
-7. 文档：`README.md`、`AGENTS.md`、`docs/architecture.md`、`docs/dev/02-改接口.md` 和 `docs/dev/01-代码规范/` 1.6、6.4 里与前端有关的内容。
+1. Delete `web/`, `deploy/web/`, and the `web` launch configuration in `.claude/launch.json`.
+2. `Makefile`: delete `dev-web`, `install-web`, `build-web`, `test-web`, `docker-web` and their help text, and remove web from `docker-all` and `clean`.
+3. `.dockerignore`, `.gitignore`: delete the frontend section.
+4. `deploy/traefik/dynamic.yaml`: delete the `web` router and the `web` service, and leave only the domain in the `api` router's rule (e.g. `` Host(`api.example.com`) ``).
+   When the frontend is on another domain, add its origin to `cors.allowed_origins` in `deploy/server/config.yaml`, and set `cookie.domain` to the parent domain both share.
+5. `.github/workflows/deploy.yml`: remove `web` from `ALL_SERVICES`, delete the `web/` change detection and the `build-web` job, and remove `build-web` from the `needs` / `if` of `deploy`.
+6. Delete `gen-api` from the `Makefile`; keep `docs/api/openapi.yaml` and the backend sync test (`router/openapi_test.go`) as they are: they don't depend on the frontend.
+7. Docs: the frontend-related content in `README.md`, `AGENTS.md`, `docs/architecture.md`, `docs/dev/02-改接口.md`, and sections 1.6 and 6.4 of `docs/dev/01-代码规范/`.
 
-## 扩展指引
+## Extending
 
-- **加业务域**：先在 `migrations/` 写好建表脚本，`make new-domain order` 按表的列生成后端各层（能编译、能过测试；还没有表时它先写一份带占位列的起始脚本），再 `make gen-api`；手写时的顺序：先在 `docs/api/openapi.yaml` 写接口 → domain（实体 + Repository 接口）→ sqlc 查询 → postgres 实现 → application → dto / handler / routes，
-  在 `internal/bootstrap/assemble.go` 里直接调它的构造函数，给新 repository 补真库测试（`make test-db`）；`make gen-api` 后前端加类型、`web/src/services/<资源>.ts`、`web/src/hooks/queries/`，
-  复制 `web/src/features/example/` 做页面。
-- **加 MCP 工具**：在 `internal/transport/mcp/tools.go` 用 `sdk.AddTool` 注册，调用的 application service 加进 `mcp.Services` 并在 `bootstrap.ProvideMCPEndpoint` 传入；
-  工具只为通过认证的用户执行，不从参数里读用户（规则见 `docs/dev/01-代码规范/` 3.8）。
-- **加定时任务**：复制 `internal/scheduler/example_job.go`，在 `bootstrap.ProvideScheduler` 注册；
-  需要业务能力时在 `bootstrap/assemble.go` 的 `InitializeWorkerApp` 里构造它需要的 repository 和 service。
-- **接真实链**：在 `internal/blockchain/listener.go` 的 `subscribe()` 引入 `go-ethereum` 订阅合约日志，事件直接调 application service。
-- **要拆独立服务**：把某个 `cmd/` + 其 `internal` 子树拆成独立 module + gRPC（仅当有真实隔离/扩展/团队驱动）。
+- **Add a business domain**: first write the CREATE TABLE script in `migrations/`, then `make new-domain order` generates every backend layer from the table's columns (it compiles and passes the tests; with no table yet, it first writes a starter script with placeholder columns), then run `make gen-api`; the order when writing it by hand: write the API in `docs/api/openapi.yaml` first → domain (entity + Repository interface) → sqlc queries → postgres implementation → application → dto / handler / routes,
+  call its constructors directly in `internal/bootstrap/assemble.go`, and add real-database tests for the new repository (`make test-db`); after `make gen-api`, add the frontend types, `web/src/services/<resource>.ts` and `web/src/hooks/queries/`,
+  and copy `web/src/features/example/` for the pages.
+- **Add an MCP tool**: register it with `sdk.AddTool` in `internal/transport/mcp/tools.go`, add the application services it calls to `mcp.Services` and pass them in `bootstrap.ProvideMCPEndpoint`;
+  tools run only for the authenticated user and never read the user from their arguments (rules: section 3.8 of `docs/dev/01-代码规范/`).
+- **Add a scheduled job**: copy `internal/scheduler/example_job.go` and register it in `bootstrap.ProvideScheduler`;
+  when it needs business logic, construct the repositories and services it needs in `InitializeWorkerApp` in `bootstrap/assemble.go`.
+- **Connect to a real chain**: in `subscribe()` in `internal/blockchain/listener.go`, bring in `go-ethereum` to subscribe to contract logs, and have the events call application services directly.
+- **Split out a service**: move a `cmd/` and its `internal` subtree into a module of its own + gRPC (only when real isolation / scaling / team needs drive it).
 
-全部文档的入口是 [`docs/README.md`](docs/README.md)，系统架构见 [`docs/architecture.md`](docs/architecture.md)。
-Go 代码规范见 [`docs/dev/01-代码规范/`](docs/dev/01-代码规范/README.md)（所有改动都必须遵守），前端规范见 [`web/AGENTS.md`](web/AGENTS.md)；
-更细的分层与约定见 [`AGENTS.md`](AGENTS.md)、[`internal/application/README.md`](internal/application/README.md)、[`migrations/README.md`](migrations/README.md)。
+All docs start at [`docs/README.md`](docs/README.md); the system architecture is in [`docs/architecture.md`](docs/architecture.md).
+The Go code style guide is in [`docs/dev/01-代码规范/`](docs/dev/01-代码规范/README.md) (every change must follow it), the frontend's in [`web/AGENTS.md`](web/AGENTS.md);
+finer details of the layers and conventions are in [`AGENTS.md`](AGENTS.md), [`internal/application/README.md`](internal/application/README.md) and [`migrations/README.md`](migrations/README.md).

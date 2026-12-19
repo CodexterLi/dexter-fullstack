@@ -1,4 +1,4 @@
-# Air 热重载 - server
+# Air hot reload - server
 root = "."
 tmp_dir = "tmp"
 

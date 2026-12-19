@@ -38,7 +38,7 @@ function reasonOf(error: Partial<ErrorDetail> | undefined): string | undefined {
 // Normalize every failure into ApiErrorClass with a displayable detail.
 function toApiError(error: AxiosError<BackendErrorBody>): ApiErrorClass {
   if (error.code === "ECONNABORTED" && error.message.includes("timeout")) {
-    return new ApiErrorClass({ detail: "请求超时", status: 0 });
+    return new ApiErrorClass({ detail: "Request timed out", status: 0 });
   }
 
   if (error.response) {
@@ -55,7 +55,7 @@ function toApiError(error: AxiosError<BackendErrorBody>): ApiErrorClass {
 
   if (error.request) {
     const apiError: ApiError = {
-      detail: "网络错误，请检查您的网络连接",
+      detail: "Network error, please check your network connection",
       status: 0,
     };
     console.error(apiError.detail);
@@ -63,7 +63,7 @@ function toApiError(error: AxiosError<BackendErrorBody>): ApiErrorClass {
   }
 
   const apiError: ApiError = {
-    detail: `请求配置错误: ${error.message}`,
+    detail: `Request configuration error: ${error.message}`,
     status: 0,
   };
   console.error(apiError.detail);
