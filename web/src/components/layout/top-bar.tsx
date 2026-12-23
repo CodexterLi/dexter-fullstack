@@ -6,7 +6,6 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useI18n } from "@/core/i18n";
 import { cn } from "@/lib/utils";
 
-/** Top bar: brand, primary navigation, language and theme toggles; `actions` comes from the layout. */
 export function TopBar({ actions }: { actions?: React.ReactNode }) {
   const { t } = useI18n();
   const items: { to: string; label: string; end?: boolean }[] = [

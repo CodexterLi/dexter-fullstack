@@ -6,7 +6,6 @@ import { useI18n } from "@/core/i18n";
 import { env } from "@/env";
 import { copyToClipboard } from "@/lib/utils/clipboard";
 
-/** Shows where API requests go and copies it to the clipboard. */
 export function ApiBaseCard() {
   const { t } = useI18n();
   const apiBase = env.VITE_API_BASE_URL || window.location.origin;

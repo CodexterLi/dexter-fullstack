@@ -1,12 +1,10 @@
 import type { HealthStatus } from "@/types";
 
 export interface Translations {
-  // Locale meta
   locale: {
     localName: string;
   };
 
-  // Common
   common: {
     appName: string;
     loading: string;
@@ -20,13 +18,11 @@ export interface Translations {
     switchLanguage: string;
   };
 
-  // Navigation
   nav: {
     home: string;
     example: string;
   };
 
-  // Home
   home: {
     title: string;
     subtitle: string;
@@ -42,7 +38,6 @@ export interface Translations {
     exampleEntryDesc: string;
   };
 
-  // Example feature (template: rename or delete with src/features/example)
   example: {
     title: string;
     description: string;

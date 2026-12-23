@@ -71,7 +71,7 @@ internal/
     persistence/redisstore/ Redis storage: sessions, login challenges, rate-limit counters
     persistence/sqlc/      queries/*.sql + the generated db/
     messaging/             Redis Stream notification publishing / consuming
-    external/              Third-party service interfaces
+    external/              Third-party service clients
   transport/
     http/                  dto / handler / middleware / router
     mcp/                   MCP endpoint and tools for AI agents

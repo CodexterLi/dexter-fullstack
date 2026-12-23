@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"dexter-full/internal/blockchain"
@@ -46,7 +47,7 @@ func (a *ListenerApp) Run() error {
 	defer cancel()
 
 	go func() {
-		if err := a.listener.Start(ctx); err != nil && err != context.Canceled {
+		if err := a.listener.Start(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			logger.Error("Listener stopped with error", zap.Error(err))
 		}
 	}()

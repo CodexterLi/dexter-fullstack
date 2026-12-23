@@ -119,17 +119,12 @@ func waitForSignal() {
 // flushes the logger. Every binary calls it last during shutdown, once it has
 // stopped taking work.
 func closeInfra(shutdownTelemetry telemetry.ShutdownFunc, db *database.PostgresDB, redis *database.RedisClient) {
-	// Send the buffered spans and metrics
 	flushTelemetry(shutdownTelemetry)
 
-	// Close the Redis connection
 	if err := redis.Close(); err != nil {
 		logger.Error("Failed to close Redis", zap.Error(err))
 	}
 
-	// Close the database connection
 	db.Close()
-
-	// Flush buffered log entries
 	_ = logger.Sync()
 }

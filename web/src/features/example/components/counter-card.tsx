@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { useI18n } from "@/core/i18n";
 import { useExampleCounter } from "@/store";
 
-/** Persisted Zustand state: the count survives a reload. */
 export function CounterCard() {
   const { t } = useI18n();
   const count = useExampleCounter((s) => s.count);

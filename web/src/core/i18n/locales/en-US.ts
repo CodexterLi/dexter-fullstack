@@ -1,12 +1,10 @@
 import type { Translations } from "./types";
 
 export const enUS: Translations = {
-  // Locale meta
   locale: {
     localName: "English",
   },
 
-  // Common
   common: {
     appName: "Dexter Full",
     loading: "Loading...",
@@ -20,13 +18,11 @@ export const enUS: Translations = {
     switchLanguage: "Switch language",
   },
 
-  // Navigation
   nav: {
     home: "Home",
     example: "Example",
   },
 
-  // Home
   home: {
     title: "Dexter Full",
     subtitle:
@@ -43,7 +39,6 @@ export const enUS: Translations = {
     exampleEntryDesc: "Backend health check, persisted Zustand state, toasts and clipboard",
   },
 
-  // Example feature
   example: {
     title: "Example",
     description:

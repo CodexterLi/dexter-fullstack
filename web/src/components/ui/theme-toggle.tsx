@@ -3,9 +3,6 @@ import { useTheme } from "next-themes";
 
 import { useI18n } from "@/core/i18n";
 
-/**
- * Theme toggle button.
- */
 export function ThemeToggle() {
   // Use resolvedTheme: with defaultTheme="system", theme is "system" and the first click would do nothing.
   const { resolvedTheme, setTheme } = useTheme();

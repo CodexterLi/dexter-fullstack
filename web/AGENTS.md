@@ -39,14 +39,14 @@ To change any of these conventions, change the frontend and the backend together
 
 - Components and hooks that belong to one domain go in `src/features/<domain>/`.
 - Every domain has the same shape: `components/`, `hooks/`, an optional `utils.ts` (with `utils.test.ts`), an `index.ts` barrel, `README.md`.
-- Import a domain through its barrel, e.g. `@/features/example`.
-- A feature may import `@/components/*`, `@/lib`, `@/core`, `@/hooks`, `@/services`, `@/store`, `@/types`, `@/env`.
-- A feature must not import another feature's internal files; whatever several domains need moves up into a shared layer.
+- Import a domain through its barrel (`@/features/<domain>`); features must not import other features, and `src/components/` never imports from `src/features/` (enforced by ESLint).
+- A feature may import `@/components/*`, `@/lib`, `@/core`, `@/hooks`, `@/store`, `@/types`, `@/env`; read server state through query hooks in `@/hooks` rather than calling `@/services` directly.
+- Whatever several domains need moves up into a shared layer.
 - `src/features/example/` is the template domain: copy it, rename it, and once the real business is in place, remove it as its README describes.
 
 ## Naming
 
-- File names are kebab-case, e.g. `theme-toggle.tsx`, `use-health-status.ts`.
+- File names are kebab-case (enforced by `src/lib/structure.test.ts`), e.g. `theme-toggle.tsx`, `use-health-status.ts`.
 - React components are exported in PascalCase, e.g. `ThemeToggle`.
 - TypeScript variables and functions are camelCase.
 - Use snake_case only for external conventions: backend payloads, URL parameters, cookies or persisted data.

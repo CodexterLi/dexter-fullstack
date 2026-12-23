@@ -54,6 +54,6 @@ Files inside a domain import each other by **relative path** (`./` `../`); acros
 
 ## Rules
 
-- A feature **may** import: `@/components/*`, `@/hooks`, `@/services`, `@/store`, `@/types`, `@/lib`, `@/core`, `@/env`.
-- A feature **must not** import another feature's internal files. When two domains need to share something, move it up into a shared layer.
+- A feature **may** import: `@/components/*`, `@/hooks`, `@/store`, `@/types`, `@/lib`, `@/core`, `@/env`; read server state through query hooks in `@/hooks` rather than calling `@/services` directly.
+- A feature **must not** import another feature. When two domains need to share something, move it up into a shared layer.
 - `@/components/*` **never imports** `@/features/*` (dependencies point one way).

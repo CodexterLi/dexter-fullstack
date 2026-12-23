@@ -1,7 +1,3 @@
-/**
- * Shared API types: errors, request options and wire-level primitives.
- */
-
 /** Backend entity ID: a UUID string (the backend generates UUIDv7). Opaque: never convert it to a number or sort by it. */
 export type ApiId = string;
 
@@ -38,11 +34,8 @@ export interface ErrorInfo {
 }
 
 /**
- * A failed request, normalized by the request layer.
- * @property detail - Displayable error detail
- * @property status - HTTP status code (0 for network-level failures)
- * @property message - Error message
- * @property reason - The backend's reason for the error (for example USER_NOT_FOUND); absent when the failure did not come from the backend
+ * Failure normalized by the request layer.
+ * `status` is 0 for network-level failures; `reason` is the backend's ErrorInfo reason (e.g. USER_NOT_FOUND) and absent on non-backend failures.
  */
 export interface ApiError {
   detail?: string;
@@ -51,9 +44,6 @@ export interface ApiError {
   reason?: string;
 }
 
-/**
- * Options for a request instance.
- */
 export interface CreateRequestOptions {
   /** Send credentials (cookies). Defaults to true. */
   withCredentials?: boolean;
@@ -65,10 +55,6 @@ export interface CreateRequestOptions {
   refreshOnUnauthorized?: boolean;
 }
 
-/**
- * Error thrown by the request layer (used with axios).
- * Extends Error so Promise rejections carry a stack trace.
- */
 export class ApiErrorClass extends Error {
   detail?: string;
   status?: number;
@@ -82,7 +68,6 @@ export class ApiErrorClass extends Error {
     this.reason = apiError.reason;
     this.message = apiError.message || apiError.detail || "API Error";
 
-    // Keep the prototype chain intact for instanceof checks.
     Object.setPrototypeOf(this, ApiErrorClass.prototype);
   }
 }

@@ -43,16 +43,11 @@ func NewServerApp(
 	r *gin.Engine,
 ) *ServerApp {
 	addr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
-
-	// Create the HTTP multiplexer
 	mux := http.NewServeMux()
-
-	// WebSocket endpoint (bypasses Gin, handled directly)
 	if deps.WebSocketHandler != nil {
+		// WebSocket bypasses Gin so upgrades run directly on net/http.
 		mux.HandleFunc("/ws", deps.WebSocketHandler.HandleConnection)
 	}
-
-	// All other requests go through Gin, each inside one server span
 	mux.Handle("/", middleware.TraceHandler(telemetryServerName(cfg), r))
 
 	server := &http.Server{
@@ -84,28 +79,21 @@ func telemetryServerName(cfg *config.Config) string {
 
 // Run starts the HTTP API service and blocks until an interrupt signal arrives.
 func (a *ServerApp) Run() error {
-	// Start the WebSocket Hub
 	go a.deps.WebSocketHub.Run(a.wsContext)
-
-	// Start the notification consumer
 	go a.startNotifyConsumer()
 
-	// Start the HTTP server
 	go func() {
 		if err := a.server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Fatal("Failed to start HTTP server", zap.Error(err))
 		}
 	}()
 
-	// Start the optional diagnostics server (pprof)
 	if a.debugServer != nil {
 		go a.serveDebug()
 	}
 
-	// Print startup info
 	printBanner(a.server.Addr, a.config.Server.Mode)
 
-	// Wait for an interrupt signal
 	waitForSignal()
 
 	logger.Info("Shutting down HTTP API Server...")
@@ -132,7 +120,7 @@ func (a *ServerApp) startNotifyConsumer() {
 	err := a.deps.NotifyConsumer.Start(a.wsContext, func(n *messaging.Message) {
 		a.deps.WebSocketHub.SendToChannel(n.Channel, n.Type, n.Data)
 	})
-	if err != nil && err != context.Canceled {
+	if err != nil && !errors.Is(err, context.Canceled) {
 		logger.Error("Notification consumer error", zap.Error(err))
 	}
 }
@@ -142,19 +130,16 @@ func (a *ServerApp) Shutdown() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	// Stop the WebSocket Hub and the notification consumer
 	logger.Info("Stopping WebSocket Hub...")
 	a.wsCancel()
 	logger.Info("WebSocket Hub stopped")
 
-	// Stop the diagnostics server
 	if a.debugServer != nil {
 		if err := a.debugServer.Shutdown(ctx); err != nil {
 			logger.Error("Failed to stop debug server", zap.Error(err))
 		}
 	}
 
-	// Shut down the HTTP server
 	if err := a.server.Shutdown(ctx); err != nil {
 		logger.Error("Server forced to shutdown", zap.Error(err))
 	} else {

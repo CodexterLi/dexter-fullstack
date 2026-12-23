@@ -1,12 +1,6 @@
-/**
- * Cookie utilities for locale management (client-side)
- */
-
 const LOCALE_COOKIE_NAME = "locale";
+const LOCALE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60;
 
-/**
- * Get locale from cookie
- */
 export function getLocaleFromCookie(): string | null {
   if (typeof document === "undefined") {
     return null;
@@ -22,15 +16,10 @@ export function getLocaleFromCookie(): string | null {
   return null;
 }
 
-/**
- * Set locale in cookie
- */
 export function setLocaleInCookie(locale: string): void {
   if (typeof document === "undefined") {
     return;
   }
 
-  // Set cookie with 1 year expiration
-  const maxAge = 365 * 24 * 60 * 60; // 1 year in seconds
-  document.cookie = `${LOCALE_COOKIE_NAME}=${encodeURIComponent(locale)}; max-age=${maxAge}; path=/; SameSite=Lax`;
+  document.cookie = `${LOCALE_COOKIE_NAME}=${encodeURIComponent(locale)}; max-age=${LOCALE_COOKIE_MAX_AGE}; path=/; SameSite=Lax`;
 }

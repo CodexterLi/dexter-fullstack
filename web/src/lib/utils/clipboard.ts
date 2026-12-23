@@ -1,8 +1,3 @@
-/**
- * Copies text to the clipboard.
- * @param text The text to copy
- * @returns Whether it succeeded
- */
 export async function copyToClipboard(text?: string): Promise<boolean> {
   try {
     if (!text) return false;

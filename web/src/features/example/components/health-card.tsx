@@ -17,7 +17,6 @@ const STATUS_BADGE: Record<HealthStatus, "default" | "success" | "destructive" |
   unreachable: "destructive",
 };
 
-/** Backend health: overall status, per-dependency probes and a manual refresh. */
 export function HealthCard() {
   const { t, locale } = useI18n();
   const { status, checks, updatedAt, isFetching, refetch } = useHealthStatus();

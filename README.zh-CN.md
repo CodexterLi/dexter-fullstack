@@ -71,7 +71,7 @@ internal/
     persistence/redisstore/ Redis 存储：会话、登录挑战、限流计数
     persistence/sqlc/      queries/*.sql + 生成的 db/
     messaging/             Redis Stream 通知发布 / 消费
-    external/              第三方服务接口
+    external/              第三方服务客户端
   transport/
     http/                  dto / handler / middleware / router
     mcp/                   给 AI agent 的 MCP 端点与工具

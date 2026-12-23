@@ -1,7 +1,7 @@
 /**
  * camelCase ↔ snake_case key conversion.
  *
- * App code uses camelCase while the backend (Go) speaks snake_case: request bodies and
+ * App code uses camelCase while the backend speaks snake_case: request bodies and
  * params are converted to snake_case and responses back to camelCase. Nested objects and
  * arrays are converted recursively; non-plain objects (Date, File, ...) are left as is.
  */

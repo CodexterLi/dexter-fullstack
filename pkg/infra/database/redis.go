@@ -60,7 +60,8 @@ func NewRedisClient(cfg *RedisConfig) (*RedisClient, error) {
 		WriteTimeout: 3 * time.Second,
 		PoolTimeout:  4 * time.Second, // Timeout for acquiring a connection from the pool
 
-		// Honor context deadlines (e.g. publish / health-check timeouts); go-redis ignores them by default
+		// Honor context deadlines (e.g. the rate limiter's timeout, publish and
+		// health-check timeouts); go-redis ignores them by default
 		ContextTimeoutEnabled: true,
 
 		// Connection lifecycle - let the Redis server manage it; the client never closes proactively

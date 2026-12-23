@@ -3,7 +3,6 @@ import { Link } from "react-router";
 
 import { useI18n } from "@/core/i18n";
 
-/** Page title with an optional back link and description. */
 export function PageHeader({
   title,
   description,
