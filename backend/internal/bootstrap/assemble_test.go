@@ -20,7 +20,7 @@ import (
 )
 
 // migrationsDir is the repository's migrations/, seen from this package.
-const migrationsDir = "../../migrations"
+const migrationsDir = "../../../migrations"
 
 // The settings a test changes to make a configuration unusable.
 type appSettings struct {

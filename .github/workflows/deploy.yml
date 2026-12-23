@@ -46,7 +46,7 @@ jobs:
         id: changes
         run: |
           ALL_SERVICES=("server" "worker" "listener" "web")
-          GO_SERVICES=("server" "worker" "listener")  # built from cmd/<svc>/Dockerfile; web builds from web/
+          GO_SERVICES=("server" "worker" "listener")  # built from backend/cmd/<svc>/Dockerfile; web builds from web/
 
           to_json() { printf '%s\n' "$@" | jq -R 'select(length>0)' | jq -sc .; }
 
@@ -87,13 +87,13 @@ jobs:
           SERVICES=()        # code changed → build
           CONFIG_SERVICES=() # only deploy/<svc>/config.yaml changed → restart
 
-          # Single Go module: shared code (internal/, pkg/, go.mod) is compiled into every binary → build all Go services
-          if echo "$CHANGED" | grep -qE '^(internal/|pkg/|go\.mod|go\.sum)'; then
+          # Single Go module: shared code (backend/internal/, backend/pkg/, backend/go.mod) is compiled into every binary → build all Go services
+          if echo "$CHANGED" | grep -qE '^backend/(internal/|pkg/|go\.mod|go\.sum)'; then
             echo "Shared Go code changed, building all Go services"
             SERVICES=("${GO_SERVICES[@]}")
           else
             for svc in "${GO_SERVICES[@]}"; do
-              if echo "$CHANGED" | grep -q "^cmd/$svc/"; then
+              if echo "$CHANGED" | grep -q "^backend/cmd/$svc/"; then
                 SERVICES+=("$svc")
               fi
             done
@@ -165,8 +165,8 @@ jobs:
       - name: Build and push ${{ matrix.service }} (ARM64)
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: ./cmd/${{ matrix.service }}/Dockerfile
+          context: backend
+          file: backend/cmd/${{ matrix.service }}/Dockerfile
           platforms: ${{ env.PLATFORM }}
           push: true
           tags: |

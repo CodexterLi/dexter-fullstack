@@ -90,7 +90,7 @@ func TestProvideMCPEndpoint_WithoutOAuth(t *testing.T) {
 // The configuration templates must pass the checks the server runs at startup:
 // a template that refuses to start is found here, not at the first deployment.
 func TestOAuthSettings_ConfigTemplates(t *testing.T) {
-	for _, path := range []string{"../../config/config.yaml", "../../deploy/server/config.yaml"} {
+	for _, path := range []string{"../../config/config.yaml", "../../../deploy/server/config.yaml"} {
 		cfg, err := config.Load(path)
 		if err != nil {
 			t.Fatalf("load %s: %v", path, err)

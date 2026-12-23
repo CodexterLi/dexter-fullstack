@@ -5,7 +5,7 @@ English | [简体中文](README.zh-CN.md)
 A **full-stack** scaffold: the template new projects start from. <!-- scaffold-only -->
 A Go modular monolith backend + a Vite / React frontend, in one repository, deployed on one domain.
 
-- **Backend** (repository root): one module builds several separately deployed binaries: **server** (HTTP API + WebSocket), **worker** (scheduled jobs) and **listener** (on-chain listener).
+- **Backend** (`backend/`): one Go module builds several separately deployed binaries: **server** (HTTP API + WebSocket), **worker** (scheduled jobs) and **listener** (on-chain listener).
   Hand-written wiring in bootstrap (no dependency injection framework), application / domain / infrastructure / transport layers, sqlc data access, Google-style responses,
   wallet login (Sign-In with Ethereum) + passkeys, JWT sessions and revocation, rate limiting, an MCP endpoint for AI agents, Redis Stream notifications + WebSocket push.
 - **Frontend** ([`web/`](web/README.md)): a client-only Vite + React + TypeScript SPA, a pnpm project of its own.
@@ -58,40 +58,42 @@ prod   browser ──► traefik :443 ─┬─ /api, /health, /mcp, /oauth/, /.
 ## Directory Structure
 
 ```
-cmd/                       Binary entry points (thin main → bootstrap.Initialize<Bin>App → Run)
-  server/  worker/  listener/  migrate/
-internal/
-  bootstrap/               Hand-written wiring (assemble.go; auth.go / oauth.go / tokens.go hold the Provide* functions that read config) + each binary's lifecycle
-  config/                  Project config (embeds pkg BaseConfig)
-  constants/               Context keys / headers / cookie names
-  application/             Application services: auth (wallet login, passkeys, sessions and JWT) / user (cached reads)
-  domain/                  Entities, Repository interfaces, domain errors, cache keys
-  infrastructure/
-    persistence/postgres/  Repository implementations
-    persistence/redisstore/ Redis storage: sessions, login challenges, rate-limit counters
-    persistence/sqlc/      queries/*.sql + the generated db/
-    messaging/             Redis Stream notification publishing / consuming
-    external/              Third-party service clients
-  transport/
-    http/                  dto / handler / middleware / router
-    mcp/                   MCP endpoint and tools for AI agents
-    websocket/             WebSocket hub and handler
-  scheduler/               The worker's scheduled-job shell + an example job
-  blockchain/              The listener's on-chain listener skeleton (subscription logic left as a TODO)
-pkg/                       Reusable infrastructure (no business logic)
-  core/{config,errors,logger,telemetry,validator}
-  http/{response,httputil}
-  infra/{database,cache,stream}
-  auth/{jwt,wallet}
-  util/crypto
+backend/                   Go backend (one module: dexter-full, no go.work)
+  cmd/                     Binary entry points (thin main → bootstrap.Initialize<Bin>App → Run)
+    server/  worker/  listener/  migrate/  jwtkey/  newdomain/
+  internal/
+    bootstrap/             Hand-written wiring (assemble.go; auth.go / oauth.go / tokens.go hold the Provide* functions that read config) + each binary's lifecycle
+    config/                Project config (embeds pkg BaseConfig)
+    constants/             Context keys / headers / cookie names
+    application/           Application services: auth (wallet login, passkeys, sessions and JWT) / user (cached reads)
+    domain/                Entities, Repository interfaces, domain errors, cache keys
+    infrastructure/
+      persistence/postgres/  Repository implementations
+      persistence/redisstore/ Redis storage: sessions, login challenges, rate-limit counters
+      persistence/sqlc/      queries/*.sql + the generated db/
+      messaging/             Redis Stream notification publishing / consuming
+      external/              Third-party service clients
+    transport/
+      http/                dto / handler / middleware / router
+      mcp/                 MCP endpoint and tools for AI agents
+      websocket/           WebSocket hub and handler
+    scheduler/             The worker's scheduled-job shell + an example job
+    blockchain/            The listener's on-chain listener skeleton (subscription logic left as a TODO)
+  pkg/                     Reusable infrastructure (no business logic)
+    core/{config,errors,logger,telemetry,validator}
+    http/{response,httputil}
+    infra/{database,cache,stream}
+    auth/{jwt,wallet}
+    util/crypto
+  config/                  YAML templates, one per binary
+  sqlc.yaml                sqlc generation config (reads ../migrations/*.sql)
+  go.mod / go.sum          Go dependencies
 web/                       Frontend (Vite + React + TypeScript, a pnpm project of its own, see web/README.md)
   src/                     app / components / core / features / hooks / lib / services / store / types
   Dockerfile  nginx.conf   Frontend image (the build context is web/)
-config/                    YAML templates, one per binary
 deploy/                    Production deployment: traefik / server / worker / listener / web / postgres / redis, each its own compose
 migrations/                Hand-written SQL schema (sqlc's schema input) + seed/ + upgrades/
 docs/                      Docs, starting at README.md: dev/01-代码规范/ (Go code style guide), api/openapi.yaml (the single source of truth for the API)
-sqlc.yaml                  sqlc generation config
 ```
 
 ## Quick Start
@@ -103,7 +105,7 @@ Requires Go 1.27, Node (the version in `web/Dockerfile` is the one that counts) 
 docker compose up -d
 
 # 2. Install dependencies & dev tools
-go mod download
+(cd backend && go mod download)
 make install-tools          # air + sqlc + golangci-lint
 make install-web            # frontend dependencies (pnpm)
 
@@ -214,10 +216,10 @@ The three binaries share `internal/config.Config`; each loads its own `config/co
 Any config item can be set with an environment variable, whether or not the YAML has the key (so passwords can stay out of config files entirely); the variable name is the key path in upper case, with `.` replaced by `_`:
 
 ```bash
-JWT_PRIVATE_KEY=... DATABASE_PASSWORD=... REDIS_PASSWORD=... ./bin/server -config config/config.yaml
+JWT_PRIVATE_KEY=... DATABASE_PASSWORD=... REDIS_PASSWORD=... ./backend/bin/server -config backend/config/config.yaml
 ```
 
-Tokens are signed with an Ed25519 private key (EdDSA). Nothing to prepare for development: on its first start the server creates one at `config/jwt.dev.pem` (git-ignored) and keeps reusing it.
+Tokens are signed with an Ed25519 private key (EdDSA). Nothing to prepare for development: on its first start the server creates one at `backend/config/jwt.dev.pem` (git-ignored) and keeps reusing it.
 In production (`server.mode: release`) the server refuses to start without a valid key: generate one with `make jwt-key` and put the single-line form it prints in `JWT_PRIVATE_KEY`,
 or mount the PEM file into the container and set `jwt.private_key_file`.
 
@@ -279,10 +281,10 @@ The frontend's config is in `web/.env.example`: `VITE_API_BASE_URL` (empty = sam
 make fmt && make lint && make test   # Go: format / golangci-lint / unit tests
 make test-web                        # Frontend: stale generated types + ESLint + tsc + Vitest + Prettier check
 make gen-api                         # Regenerate the frontend types after changing docs/api/openapi.yaml
-make build-all                       # All Go binaries → bin/
+make build-all                       # All Go binaries → backend/bin/
 make build-web                       # Frontend type check + build → web/dist
 make test-db                         # Start a throwaway PostgreSQL container and run the tests that need a real database (repositories, transactions, the wiring's startup test)
-make sqlc                            # After changing migrations/*.sql or internal/infrastructure/persistence/sqlc/queries/*.sql
+make sqlc                            # After changing migrations/*.sql or backend/internal/infrastructure/persistence/sqlc/queries/*.sql
 make new-domain order                # Generate a business domain from its CREATE TABLE in migrations/: sqlc, repository, service, DTO, handler, routes, tests and OpenAPI
 make new-project NAME=shop DIR=../shop   # Create a new project from this scaffold (optional MODULE=, TITLE=) (scaffold-only)
 make check-new-project               # Check that a newly created project has no trace of the scaffold (scaffold-only)
@@ -299,7 +301,7 @@ make docker-server             # A single Go image; likewise docker-worker / doc
 make docker-web                # Frontend image (nginx serving web/dist)
 ```
 
-- Go images use `cmd/<bin>/Dockerfile` with the repository root as the build context, and copy only `cmd/`, `internal/` and `pkg/` (`web/` is kept out by the root `.dockerignore`);
+- Go images use `backend/cmd/<bin>/Dockerfile` with `backend/` as the build context, and copy only `cmd/`, `internal/` and `pkg/` (`backend/.dockerignore` keeps local configs and tests out);
   config is not baked into the images: each unit's `config.yaml` is mounted at run time.
 - The frontend image uses `web/Dockerfile` with `web/` as the build context: a Node stage runs `pnpm build`, and an nginx stage serves `dist/` (`/assets/` is cached long-term; every other path falls back to `index.html`, uncached).
 
@@ -320,8 +322,8 @@ Production deployment lives in `deploy/`: one compose project per runtime unit, 
 - **Same domain**: the frontend and the API share one domain; `deploy/traefik/dynamic.yaml` sends `/api`, `/health`, plus `/mcp`, `/oauth/` and `/.well-known/` (MCP and its OAuth endpoints) to the server, and every other path to web.
   This domain must match `cookie.domain`, `cors.allowed_origins`, `siwe.domain` / `siwe.uri`, `passkey.rp_id` / `passkey.origins` and `mcp.oauth.issuer` / `mcp.oauth.login_url` in `deploy/server/config.yaml`.
 - `server` / `worker` / `listener` reach the self-hosted infrastructure by the service names `postgres` and `redis`.
-- `.github/workflows/deploy.yml`: on a push to the `testnet` branch (or a manual run), builds ARM64 images for what changed and pushes them to ECR (a change in `internal/`, `pkg/` or `go.mod` builds every Go unit,
-  a change in `cmd/<bin>/` builds that unit, a change in `web/` builds the frontend), rsyncs `deploy/` to `/srv/dexter-full` on the server, then runs `docker compose up -d` for each changed unit;
+- `.github/workflows/deploy.yml`: on a push to the `testnet` branch (or a manual run), builds ARM64 images for what changed and pushes them to ECR (a change in `backend/internal/`, `backend/pkg/` or `backend/go.mod` builds every Go unit,
+  a change in `backend/cmd/<bin>/` builds that unit, a change in `web/` builds the frontend), rsyncs `deploy/` to `/srv/dexter-full` on the server, then runs `docker compose up -d` for each changed unit;
   a unit where only `deploy/<unit>/config.yaml` changed is just restarted. `postgres/` and `redis/` are started and stopped by hand; the first-deployment steps are in each directory's README.
 - The repository needs: the variable `ECR_REGISTRY` (optionally `AWS_REGION`), the secrets `AWS_KEY`, `AWS_SECRET`, `SSH_PRIVATE_KEY` and `SSH_HOST`; and four repositories created in ECR beforehand:
   `dexter-full/server`, `dexter-full/worker`, `dexter-full/listener` and `dexter-full/web`.
@@ -347,7 +349,7 @@ When you don't need the frontend (an API only, or paired with another frontend o
 
 1. Delete `web/`, `deploy/web/`, and the `web` launch configuration in `.claude/launch.json`.
 2. `Makefile`: delete `dev-web`, `install-web`, `build-web`, `test-web`, `docker-web` and their help text, and remove web from `docker-all` and `clean`.
-3. `.dockerignore`, `.gitignore`: delete the frontend section.
+3. `.gitignore`: delete the frontend section.
 4. `deploy/traefik/dynamic.yaml`: delete the `web` router and the `web` service, and leave only the domain in the `api` router's rule (e.g. `` Host(`api.example.com`) ``).
    When the frontend is on another domain, add its origin to `cors.allowed_origins` in `deploy/server/config.yaml`, and set `cookie.domain` to the parent domain both share.
 5. `.github/workflows/deploy.yml`: remove `web` from `ALL_SERVICES`, delete the `web/` change detection and the `build-web` job, and remove `build-web` from the `needs` / `if` of `deploy`.
@@ -368,4 +370,4 @@ When you don't need the frontend (an API only, or paired with another frontend o
 
 All docs start at [`docs/README.md`](docs/README.md); the system architecture is in [`docs/architecture.md`](docs/architecture.md).
 The Go code style guide is in [`docs/dev/01-代码规范/`](docs/dev/01-代码规范/README.md) (every change must follow it), the frontend's in [`web/AGENTS.md`](web/AGENTS.md);
-finer details of the layers and conventions are in [`AGENTS.md`](AGENTS.md), [`internal/application/README.md`](internal/application/README.md) and [`migrations/README.md`](migrations/README.md).
+finer details of the layers and conventions are in [`AGENTS.md`](AGENTS.md), [`backend/internal/application/README.md`](backend/internal/application/README.md) and [`migrations/README.md`](migrations/README.md).

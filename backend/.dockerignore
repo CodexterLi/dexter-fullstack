@@ -1,0 +1,32 @@
+# Build context for backend/cmd/<bin>/Dockerfile (backend/).
+# Go images only need go.mod / go.sum, cmd/, internal/ and pkg/; config comes from
+# deploy/<unit>/config.yaml mounted at runtime.
+
+# Development configurations (keep dev configs out of production images)
+config/
+
+# Build artifacts
+bin/
+tmp/
+
+# Test files
+*.test
+*.out
+coverage.out
+coverage.html
+
+# Docker and tooling
+Dockerfile*
+**/Dockerfile*
+.dockerignore
+.air/
+.golangci.yml
+sqlc.yaml
+
+# Documentation and temporary files
+*.md
+*.log
+.DS_Store
+*.swp
+*.swo
+*~

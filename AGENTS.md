@@ -3,7 +3,7 @@
 <!-- scaffold-only:begin -->
 This is the full-stack scaffold: the template new projects start from (`make new-project`). The backend is the Go monolith scaffold, its internals aligned with `services/api` in `dexter-go`; the frontend is a copy of `dexter-vite`, and general fixes made there must be synced into `web/`.
 <!-- scaffold-only:end -->
-A Go modular monolith backend (one module, `dexter-full`, builds several separately deployed binaries) + a `web/` frontend (Vite + React + TypeScript, a pnpm project of its own), in one repository, deployed on one domain.
+A Go modular monolith backend in `backend/` (one module, `dexter-full`, builds several separately deployed binaries) + a `web/` frontend (Vite + React + TypeScript, a pnpm project of its own), in one repository, deployed on one domain.
 The backend uses hand-written wiring in bootstrap, DDD layers and sqlc: **one module, several binaries, sharing in-process**, with no gRPC and no network calls between services.
 This file guides AI agents working in this repository. It covers the Go backend and the repository as a whole; **read `web/AGENTS.md` before changing the frontend**. `CLAUDE.md` is the single line `@AGENTS.md`, which imports this file: rules are written here only.
 
@@ -31,11 +31,11 @@ What is imported below is its overview: the file index, and chapter 14, "Checkli
 @docs/dev/01-代码规范/README.md
 
 - **Before writing code**: from the file index, read the files this change needs, and confirm which layer the new code goes in, how to name it, and whether the dependency direction is allowed. When unsure which to read, read them all.
-- **After writing code**: go through chapter 14, "Checklist for every change", item by item; get `make fmt`, `make lint`, `go build ./...` and `go test ./...` passing, and report the results; say explicitly which items you could not do.
+- **After writing code**: go through chapter 14, "Checklist for every change", item by item; get `make fmt`, `make lint`, `make build-all` and `make test` passing, and report the results; say explicitly which items you could not do.
 - **When you touch `web/`**: follow the conventions in `web/AGENTS.md`, and get `make test-web` and `make build-web` passing.
 - **When the guide and the code disagree**: don't silently copy the old code. Either bring the code in line with the guide, or update the guide in the same change; the two must agree.
 
-The most-used rules (`.golangci.yml` and `internal/architecture_test.go` mechanically enforce layer boundaries, `sqlc/db` isolation, `pkg/http/response`, `pkg/auth/jwt`, `logger.Ctx(ctx)`, `errorlint`, `gochecknoinits`, `nakedret`, import grouping, `synctest`, domain `binding:` tags, domain `Err*` sentinel mapping, and non-float monetary fields):
+The most-used rules (`backend/.golangci.yml` and `backend/internal/architecture_test.go` mechanically enforce layer boundaries, `sqlc/db` isolation, `pkg/http/response`, `pkg/auth/jwt`, `logger.Ctx(ctx)`, `errorlint`, `gochecknoinits`, `nakedret`, import grouping, `synctest`, domain `binding:` tags, domain `Err*` sentinel mapping, and non-float monetary fields):
 
 1. Layers: inbound adapters (handler / Job / Listener) → application → domain; infrastructure implements domain interfaces and is injected by bootstrap. Inbound adapters don't hold DB, Redis or repository implementations directly.
 2. The application layer has exactly two forms: `Service` (interface + `NewService`) or `<Business>UseCase` (transactions through `TxManager.WithTx`); don't create `service/` directories.
@@ -51,8 +51,8 @@ The most-used rules (`.golangci.yml` and `internal/architecture_test.go` mechani
 
 ## What This Is
 
-- One `go.mod`, several `cmd/` entry points: `server` (HTTP + WebSocket), `worker` (scheduled jobs), `listener` (on-chain listener), `migrate` (database setup). The three business binaries **share** the business code in `internal/` and the infrastructure in `pkg/`, importing and calling it in-process, **with no gRPC and no network boundary**.
-- Each binary has a hand-written `Initialize<Bin>App` in `internal/bootstrap/assemble.go`, with no dependency injection framework: a missing dependency is a compile error. After adding a component, add a request that goes through it to the startup test `bootstrap/assemble_test.go` (run by `make test-db`) (style guide 3.7).
+- One `backend/go.mod`, several `backend/cmd/` entry points: `server` (HTTP + WebSocket), `worker` (scheduled jobs), `listener` (on-chain listener), `migrate` (database setup). The three business binaries **share** the business code in `backend/internal/` and the infrastructure in `backend/pkg/`, importing and calling it in-process, **with no gRPC and no network boundary**.
+- Each binary has a hand-written `Initialize<Bin>App` in `backend/internal/bootstrap/assemble.go`, with no dependency injection framework: a missing dependency is a compile error. After adding a component, add a request that goes through it to the startup test `backend/internal/bootstrap/assemble_test.go` (run by `make test-db`) (style guide 3.7).
 - `web/` is the frontend SPA: it calls the server only over HTTP, at `/api/v1/*` and `/health`, and is built into a separate nginx image; Go code neither imports nor embeds the frontend build.
 
 ## Architecture Rules
@@ -84,7 +84,7 @@ The directory structure is in section 3 of `docs/architecture.md`. Dependency di
 | `make dev` / `dev-worker` / `dev-listener` | Start each binary with hot reload (needs air) |
 | `make dev-web` | Frontend dev server (Vite, :5173, `/api` and `/health` proxied to `DEV_API_PROXY_TARGET`, default `http://localhost:8080`) |
 | `make run-server` / `run-worker` / `run-listener` | Plain go run |
-| `make build-all` | Build all binaries → `bin/` |
+| `make build-all` | Build all binaries → `backend/bin/` |
 | `make install-web` / `build-web` / `test-web` | Frontend (`web/`, pnpm): install dependencies / type-check and build / stale generated types check + lint + typecheck + test + format check |
 | `make gen-api` | Regenerate the frontend types (`web/src/types/openapi.gen.ts`) after changing `docs/api/openapi.yaml` |
 | `make contract-check` | Compare `docs/api/contract.yaml` with the copies in the four other repositories in sibling directories (the other backend scaffolds, `dexter-vite` and `dexter-frontend`) <!-- scaffold-only --> |
@@ -93,11 +93,11 @@ The directory structure is in section 3 of `docs/architecture.md`. Dependency di
 | `make new-domain order` | Generate a business domain from its CREATE TABLE statement in `migrations/` (sqlc, repository, service, DTOs, handler, routes, tests, OpenAPI); with no table yet, it first writes a starter migration script |
 | `make new-project NAME=shop DIR=../shop` | Create a new project from this scaffold: copy, rename, `git init` (optional `MODULE=`, `TITLE=`) <!-- scaffold-only --> |
 | `make check-new-project` | Create a new project in a temporary directory and check it carries no trace of the scaffold (`make lint` runs it too) <!-- scaffold-only --> |
-| `make init-sql` | Run `migrations/*.sql` (implemented in Go, `cmd/migrate`, safe to rerun) |
-| `make jwt-key` | Generate a token signing key (Ed25519) and print it with its public key, key ID and single-line form (`cmd/jwtkey`) |
-| `make test` / `fmt` / `lint` / `tidy` | Test / format (import groups per style guide 5.2) / lint (linters + `golangci-lint fmt --diff` + docs checks) / tidy dependencies (Go code only); DB tests skip without `TEST_DATABASE_URL` |
+| `make init-sql` | Run `migrations/*.sql` (implemented in Go, `backend/cmd/migrate`, safe to rerun) |
+| `make jwt-key` | Generate a token signing key (Ed25519) and print it with its public key, key ID and single-line form (`backend/cmd/jwtkey`) |
+| `make test` / `fmt` / `lint` / `tidy` | Test / format (import groups per style guide 5.2) / lint (linters + `golangci-lint fmt --diff` + docs checks) / tidy dependencies (Go code in `backend/`); DB tests skip without `TEST_DATABASE_URL` |
 | `make test-db` | Start a throwaway PostgreSQL container, run the tests that need a real database (repositories, transactions, the wiring's startup test), then remove it |
-| `make docker-server` / `docker-worker` / `docker-listener` / `docker-web` / `docker-all` | Build the images (`cmd/<bin>/Dockerfile`, `web/Dockerfile`) |
+| `make docker-server` / `docker-worker` / `docker-listener` / `docker-web` / `docker-all` | Build the images (`backend/cmd/<bin>/Dockerfile`, `web/Dockerfile`) |
 | `cd deploy/<unit> && docker compose up -d` | Deploy one run unit on a single host (`traefik`/`server`/`worker`/`listener`/`web`/`postgres`/`redis`, see `deploy/`) |
 
 ## Conventions
@@ -121,9 +121,9 @@ Each item keeps only the rule; the mechanism and the reasons are in the document
 - **Health check**: when adding a dependency, add a probe in `bootstrap.ProvideHealthHandler`; don't change the response structure of `GET /health`: the example page in `web/` and traefik's health check both read it (style guide 6.1).
 - **CSRF**: when there is another frontend on a different origin, add its origin to `cors.allowed_origins`; `*` grants no cross-origin write access (style guide 6.3).
 - **Gateway routes**: when adding a path prefix the browser must reach directly, change the server routes, the proxy in `web/vite.config.ts` and `deploy/traefik/dynamic.yaml` together. `/ws` is not routed externally by default (`docs/todo/01-WebSocket订阅未校验身份.md`).
-- **Go version**: `go.mod` and the Dockerfiles all use Go 1.27; after upgrading Go, run `make install-tools` again (golangci-lint must be built with a toolchain no older than the module's `go` directive), then run `go fix ./...` once.
+- **Go version**: `backend/go.mod` and the Dockerfiles all use Go 1.27; after upgrading Go, run `make install-tools` again (golangci-lint must be built with a toolchain no older than the module's `go` directive), then run `cd backend && go fix ./...` once.
 - **Frontend toolchain**: the pnpm version is pinned by `packageManager` in `web/package.json`, and `web/Dockerfile` is authoritative for the Node version; dependency upgrades and the limit on the TypeScript version are covered in `web/AGENTS.md`.
-- **Configuration**: when adding configuration, update `config/*.yaml`, `deploy/<unit>/config.yaml` and the docs too. Any field of the configuration structure can be set through an environment variable (the key path in upper case, `.` replaced by `_`, e.g. `DATABASE_PASSWORD`); production secrets go only through environment variables. The `siwe`, `passkey`, `mcp` and `rate_limit` sections are only in the server's YAML; replace `example.com` in the deployment templates with the frontend's real domain. The frontend's browser-visible configuration is read only in `web/src/env.ts`, kept in sync with `web/.env.example` (chapter 9 of the style guide).
+- **Configuration**: when adding configuration, update `backend/config/*.yaml`, `deploy/<unit>/config.yaml` and the docs too. Any field of the configuration structure can be set through an environment variable (the key path in upper case, `.` replaced by `_`, e.g. `DATABASE_PASSWORD`); production secrets go only through environment variables. The `siwe`, `passkey`, `mcp` and `rate_limit` sections are only in the server's YAML; replace `example.com` in the deployment templates with the frontend's real domain. The frontend's browser-visible configuration is read only in `web/src/env.ts`, kept in sync with `web/.env.example` (chapter 9 of the style guide).
 - **Errors**: new reasons go in `pkg/core/errors/codes.go` (UPPER_SNAKE_CASE; once published, never renamed or reused; no numeric business codes) and are registered in the table at the top of `docs/api/openapi.yaml` (style guide 5.3, 6.2).
 - **Logging**: use the structured logs of `pkg/core/logger`; never log passwords / tokens / private keys (chapter 8 of the style guide).
 - **Migrations**: `migrations/NNN_description.sql`, each with its own `BEGIN/COMMIT` and `IF NOT EXISTS` / `OR REPLACE`, safe to rerun; for databases already deployed, write `migrations/upgrades/YYYYMMDD_*.sql` as well (style guide 1.5).

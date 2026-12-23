@@ -1,5 +1,5 @@
-# server (HTTP API + WebSocket) image. Build context is the repository root:
-#   docker build -f cmd/server/Dockerfile .
+# server (HTTP API + WebSocket) image. Build context is backend/:
+#   docker build -f backend/cmd/server/Dockerfile backend
 
 # Build stage
 FROM golang:1.27-alpine AS builder

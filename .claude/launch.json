@@ -4,7 +4,7 @@
     {
       "name": "server",
       "runtimeExecutable": "go",
-      "runtimeArgs": ["run", "./cmd/server", "-config", "config/config.yaml"],
+      "runtimeArgs": ["-C", "backend", "run", "./cmd/server", "-config", "config/config.yaml"],
       "port": 8080
     },
     {

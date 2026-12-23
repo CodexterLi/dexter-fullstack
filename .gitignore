@@ -22,12 +22,12 @@ web/coverage/
 .pnpm-store/
 
 # ---- Secrets and local configuration ----
-# Only templates are committed: config/*.yaml, deploy/<unit>/config.yaml and .env.example files.
+# Only templates are committed: backend/config/*.yaml, deploy/<unit>/config.yaml and .env.example files.
 .env
 .env.*
 !.env.example
 *.local
-config/*.local.yaml
+backend/config/*.local.yaml
 *.pem
 *.key
 

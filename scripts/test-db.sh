@@ -46,7 +46,7 @@ PORT="$(docker port "$NAME" 5432/tcp | head -n 1 | sed 's/.*://')"
 export TEST_DATABASE_URL="postgres://postgres:${PASSWORD}@127.0.0.1:${PORT}/postgres?sslmode=disable"
 
 echo "🧪 Running the database tests..."
-cd "$ROOT_DIR"
+cd "$ROOT_DIR/backend"
 # Only the packages that ask for a database (they import dbtest).
 packages="$(grep -rl --include='*_test.go' 'infra/database/dbtest"' internal pkg | xargs -n 1 dirname | sort -u | sed 's|^|./|')"
 status=0

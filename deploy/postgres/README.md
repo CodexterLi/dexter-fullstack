@@ -47,7 +47,7 @@ done
 ```
 
 ```bash
-# From your machine through an SSH tunnel + make init-sql (cmd/migrate, runs migrations/*.sql in file name order)
+# From your machine through an SSH tunnel + make init-sql (backend/cmd/migrate, runs migrations/*.sql in file name order)
 ssh -L 5432:127.0.0.1:5432 ec2-user@<host>
 DATABASE_PASSWORD=<password> DATABASE_REQUIRE_AUTH=scram-sha-256 make init-sql
 ```

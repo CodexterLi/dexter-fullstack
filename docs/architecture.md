@@ -30,14 +30,14 @@ flowchart LR
 
 | 单元 | 职责 | 入口 | 怎么部署 |
 | --- | --- | --- | --- |
-| server | HTTP API（`/api/v1`）、MCP 端点和它的 OAuth 授权服务器、WebSocket 推送 | `cmd/server` | `deploy/server/`；可以多副本，多副本前要先改造 WebSocket 推送（代码规范 7.3） |
-| worker | 定时任务。现在只有一个示例 Job | `cmd/worker` | `deploy/worker/`；单副本 |
-| listener | 链上监听。现在是占位：只按间隔打心跳日志，还没有订阅链 | `cmd/listener` | `deploy/listener/`；单副本 |
+| server | HTTP API（`/api/v1`）、MCP 端点和它的 OAuth 授权服务器、WebSocket 推送 | `backend/cmd/server` | `deploy/server/`；可以多副本，多副本前要先改造 WebSocket 推送（代码规范 7.3） |
+| worker | 定时任务。现在只有一个示例 Job | `backend/cmd/worker` | `deploy/worker/`；单副本 |
+| listener | 链上监听。现在是占位：只按间隔打心跳日志，还没有订阅链 | `backend/cmd/listener` | `deploy/listener/`；单副本 |
 | web | 前端 SPA，只通过 HTTP 调 server 的 `/api/v1/*` 和 `/health` | `web/` | `deploy/web/`（nginx 镜像）；无状态 |
 | traefik | 网关，按路径分流 | 无 | `deploy/traefik/` |
 | postgres、redis | 存储 | 无 | `deploy/postgres/`、`deploy/redis/` |
 
-`cmd/` 下另有三个不部署的命令行工具：`migrate`（按序执行 `migrations/*.sql`，`make init-sql`）、`jwtkey`（生成令牌签名密钥，`make jwt-key`）、`newdomain`（按建表语句生成一个业务域，`make new-domain`）。
+`backend/cmd/` 下另有三个不部署的命令行工具：`migrate`（按序执行 `migrations/*.sql`，`make init-sql`）、`jwtkey`（生成令牌签名密钥，`make jwt-key`）、`newdomain`（按建表语句生成一个业务域，`make new-domain`）。
 
 二进制之间怎么协作、怎么新增一个二进制，规则在代码规范 1.3（[01-项目结构与包拆分](dev/01-代码规范/01-项目结构与包拆分.md)）。
 
@@ -47,31 +47,34 @@ flowchart LR
 
 ```text
 .
-├── go.mod / go.sum         # 单 module，没有 go.work
-├── Makefile                # 开发、构建、代码生成、镜像命令
-├── sqlc.yaml               # sqlc 配置：schema 读 migrations/*.sql，查询读 internal/.../sqlc/queries
+├── Makefile                # 统一入口：开发、构建、代码生成、镜像命令
 ├── docker-compose.yaml     # 本地开发依赖：PostgreSQL + Redis
-├── cmd/
-│   ├── server/             # main.go + Dockerfile：HTTP API + WebSocket
-│   ├── worker/             # main.go + Dockerfile：定时任务
-│   ├── listener/           # main.go + Dockerfile：链上监听
-│   ├── migrate/            # main.go：按序执行 migrations/*.sql（make init-sql）
-│   ├── jwtkey/             # 生成令牌签名密钥（make jwt-key）
-│   └── newdomain/          # 按建表语句生成一个业务域（make new-domain）
-├── config/                 # 本地开发配置：config.yaml / config.worker.yaml / config.listener.yaml
-├── internal/               # 业务代码，三个二进制共享
-├── pkg/                    # 与业务无关的基础设施
+├── backend/                # Go 后端（单 module，没有 go.work）
+│   ├── go.mod / go.sum     # Go 依赖（module dexter-full）
+│   ├── sqlc.yaml           # sqlc 配置：schema 读 ../migrations/*.sql，查询读 internal/.../sqlc/queries
+│   ├── .golangci.yml       # Go linter / formatter 配置
+│   ├── .dockerignore       # Go 镜像构建忽略规则（构建上下文是 backend/）
+│   ├── .air/<bin>.toml     # 各二进制热重载配置
+│   ├── cmd/
+│   │   ├── server/         # main.go + Dockerfile：HTTP API + WebSocket
+│   │   ├── worker/         # main.go + Dockerfile：定时任务
+│   │   ├── listener/       # main.go + Dockerfile：链上监听
+│   │   ├── migrate/        # main.go：按序执行 ../migrations/*.sql（make init-sql）
+│   │   ├── jwtkey/         # 生成令牌签名密钥（make jwt-key）
+│   │   └── newdomain/      # 按建表语句生成一个业务域（make new-domain）
+│   ├── config/             # 本地开发配置：config.yaml / config.worker.yaml / config.listener.yaml
+│   ├── internal/           # 业务代码，三个二进制共享
+│   └── pkg/                # 与业务无关的基础设施
+├── web/                    # 前端：Vite + React + TypeScript，独立 pnpm 项目
 ├── migrations/             # NNN_description.sql + seed/ + upgrades/
 ├── scripts/                # new_project.py（make new-project）、test-db.sh（make test-db）
-├── web/                    # 前端：Vite + React + TypeScript，独立 pnpm 项目
 ├── deploy/<unit>/          # 单机部署，每个运行单元一个目录：traefik / server / worker / listener / web / postgres / redis
-├── .air/<bin>.toml         # 各二进制热重载配置
 ├── .claude/launch.json     # Claude 桌面版预览面板的启动配置（server、web）
 ├── .github/workflows/      # CI/CD
 └── docs/                   # 项目文档（中文），入口是 docs/README.md
 ```
 
-`internal/`：
+`backend/internal/`：
 
 ```text
 internal/

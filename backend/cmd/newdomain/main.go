@@ -43,7 +43,7 @@ import (
 )
 
 // appDir is where the service lives, from the repository root.
-const appDir = "."
+const appDir = "backend"
 
 // Templates that are not rendered with the rest: the starter migration is
 // written only when the table does not exist, and the queries are needed
@@ -84,6 +84,15 @@ func main() {
 }
 
 func run(args []string) error {
+	// Support running from backend/ (via `make new-domain`) as well as the repo root.
+	if _, err := os.Stat(inApp("go.mod")); err != nil {
+		if _, parentErr := os.Stat(filepath.Join("..", inApp("go.mod"))); parentErr == nil {
+			if err := os.Chdir(".."); err != nil {
+				return err
+			}
+		}
+	}
+
 	// 1. What to generate, and whether it can be generated here.
 	names, err := parseNames(args)
 	if err != nil {
@@ -204,7 +213,9 @@ func (g *generation) write(targets map[string]string) error {
 	if err := g.create(first); err != nil {
 		return err
 	}
-	if out, err := exec.Command(g.sqlc, "generate").CombinedOutput(); err != nil {
+	sqlcCmd := exec.Command(g.sqlc, "generate")
+	sqlcCmd.Dir = appDir
+	if out, err := sqlcCmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("sqlc generate: %w\n%s", err, out)
 	}
 	generated, err := g.table.readSqlcOutput(g.names)
@@ -289,7 +300,9 @@ func (g *generation) undo() {
 	}
 	// sqlc does not remove the code of a query file that is gone.
 	_ = os.Remove(filepath.Join(sqlcOut(), g.names.name+".sql.go"))
-	_, _ = exec.Command(g.sqlc, "generate").CombinedOutput()
+	undoCmd := exec.Command(g.sqlc, "generate")
+	undoCmd.Dir = appDir
+	_, _ = undoCmd.CombinedOutput()
 }
 
 // sqlcOut is where sqlc writes the data access code.

@@ -5,7 +5,7 @@
 一个**全栈**脚手架，起新项目用的模板。 <!-- scaffold-only -->
 Go 模块化单体后端 + Vite / React 前端，同一个仓库、同域部署。
 
-- **后端**（仓库根目录）：单 module 产出多个独立部署的二进制——**server**（HTTP API + WebSocket）、**worker**（定时任务）、**listener**（链上监听）。
+- **后端**（`backend/`）：单 module 产出多个独立部署的二进制——**server**（HTTP API + WebSocket）、**worker**（定时任务）、**listener**（链上监听）。
   bootstrap 手写组装（不用依赖注入框架）、application / domain / infrastructure / transport 分层、sqlc 数据访问、Google 风格响应、
   钱包登录（Sign-In with Ethereum）+ passkey、JWT 会话与吊销、限流、给 AI agent 的 MCP 端点、Redis Stream 通知 + WebSocket 推送。
 - **前端**（[`web/`](web/README.md)）：Vite + React + TypeScript 的纯客户端 SPA，独立的 pnpm 项目。
@@ -58,40 +58,42 @@ server 的 `NotifyConsumer` 消费后经 WebSocket 推给用户。
 ## 目录结构
 
 ```
-cmd/                       各二进制入口（薄 main → bootstrap.Initialize<Bin>App → Run）
-  server/  worker/  listener/  migrate/
-internal/
-  bootstrap/               手写组装（assemble.go；auth.go / oauth.go / tokens.go 放读配置的 Provide* 函数）+ 各二进制生命周期
-  config/                  项目配置（内嵌 pkg BaseConfig）
-  constants/               context key / header / cookie 名
-  application/             应用服务：auth（钱包登录、passkey、会话与 JWT）/ user（缓存读）
-  domain/                  实体、Repository 接口、领域错误、缓存 key
-  infrastructure/
-    persistence/postgres/  Repository 实现
-    persistence/redisstore/ Redis 存储：会话、登录挑战、限流计数
-    persistence/sqlc/      queries/*.sql + 生成的 db/
-    messaging/             Redis Stream 通知发布 / 消费
-    external/              第三方服务客户端
-  transport/
-    http/                  dto / handler / middleware / router
-    mcp/                   给 AI agent 的 MCP 端点与工具
-    websocket/             WebSocket hub 与 handler
-  scheduler/               worker 定时任务壳 + 示例任务
-  blockchain/              listener 链上监听骨架（订阅逻辑留 TODO）
-pkg/                       可复用基础设施（无业务逻辑）
-  core/{config,errors,logger,telemetry,validator}
-  http/{response,httputil}
-  infra/{database,cache,stream}
-  auth/{jwt,wallet}
-  util/crypto
+backend/                   Go 后端（单 module：dexter-full，没有 go.work）
+  cmd/                     各二进制入口（薄 main → bootstrap.Initialize<Bin>App → Run）
+    server/  worker/  listener/  migrate/  jwtkey/  newdomain/
+  internal/
+    bootstrap/             手写组装（assemble.go；auth.go / oauth.go / tokens.go 放读配置的 Provide* 函数）+ 各二进制生命周期
+    config/                项目配置（内嵌 pkg BaseConfig）
+    constants/             context key / header / cookie 名
+    application/           应用服务：auth（钱包登录、passkey、会话与 JWT）/ user（缓存读）
+    domain/                实体、Repository 接口、领域错误、缓存 key
+    infrastructure/
+      persistence/postgres/  Repository 实现
+      persistence/redisstore/ Redis 存储：会话、登录挑战、限流计数
+      persistence/sqlc/      queries/*.sql + 生成的 db/
+      messaging/             Redis Stream 通知发布 / 消费
+      external/              第三方服务客户端
+    transport/
+      http/                dto / handler / middleware / router
+      mcp/                 给 AI agent 的 MCP 端点与工具
+      websocket/           WebSocket hub 与 handler
+    scheduler/             worker 定时任务壳 + 示例任务
+    blockchain/            listener 链上监听骨架（订阅逻辑留 TODO）
+  pkg/                     可复用基础设施（无业务逻辑）
+    core/{config,errors,logger,telemetry,validator}
+    http/{response,httputil}
+    infra/{database,cache,stream}
+    auth/{jwt,wallet}
+    util/crypto
+  config/                  三个二进制各自的 yaml 模板
+  sqlc.yaml                sqlc 生成配置（读 ../migrations/*.sql）
+  go.mod / go.sum          Go 依赖
 web/                       前端（Vite + React + TypeScript，独立的 pnpm 项目，见 web/README.md）
   src/                     app / components / core / features / hooks / lib / services / store / types
   Dockerfile  nginx.conf   前端镜像（构建上下文是 web/）
-config/                    三个二进制各自的 yaml 模板
 deploy/                    生产部署：traefik / server / worker / listener / web / postgres / redis，各自独立 compose
 migrations/                手写 SQL schema（sqlc 的 schema 输入）+ seed/ + upgrades/
 docs/                      文档，入口是 README.md：dev/01-代码规范/（Go 代码规范）、api/openapi.yaml（接口的唯一事实来源）
-sqlc.yaml                  sqlc 生成配置
 ```
 
 ## 快速开始
@@ -103,7 +105,7 @@ sqlc.yaml                  sqlc 生成配置
 docker compose up -d
 
 # 2. 安装依赖 & 开发工具
-go mod download
+(cd backend && go mod download)
 make install-tools          # air + sqlc + golangci-lint
 make install-web            # 前端依赖（pnpm）
 
@@ -214,10 +216,10 @@ server 不在 8080 时：`DEV_API_PROXY_TARGET=http://localhost:18080 make dev-w
 配置里的任意项都可以用环境变量设置，yaml 里写没写这个 key 都一样（所以密码可以完全不进配置文件）；变量名为 key 路径大写、`.` 换成 `_`：
 
 ```bash
-JWT_PRIVATE_KEY=... DATABASE_PASSWORD=... REDIS_PASSWORD=... ./bin/server -config config/config.yaml
+JWT_PRIVATE_KEY=... DATABASE_PASSWORD=... REDIS_PASSWORD=... ./backend/bin/server -config backend/config/config.yaml
 ```
 
-令牌用 Ed25519 私钥签名（EdDSA）。开发时不用准备：server 第一次启动会在 `config/jwt.dev.pem`（已 git-ignore）生成一把并一直复用。
+令牌用 Ed25519 私钥签名（EdDSA）。开发时不用准备：server 第一次启动会在 `backend/config/jwt.dev.pem`（已 git-ignore）生成一把并一直复用。
 生产环境（`server.mode: release`）没有合法密钥就拒绝启动：`make jwt-key` 生成一把，把打印出的单行形式放进 `JWT_PRIVATE_KEY`，
 或把 PEM 文件挂进容器并设置 `jwt.private_key_file`。
 
@@ -279,10 +281,10 @@ telemetry:
 make fmt && make lint && make test   # Go：格式化 / golangci-lint / 单元测试
 make test-web                        # 前端：生成类型是否过期 + ESLint + tsc + Vitest + Prettier 检查
 make gen-api                         # 改了 docs/api/openapi.yaml 后重新生成前端类型
-make build-all                       # 全部 Go 二进制 → bin/
+make build-all                       # 全部 Go 二进制 → backend/bin/
 make build-web                       # 前端类型检查 + 构建 → web/dist
 make test-db                         # 起一个一次性的 PostgreSQL 容器，跑需要真实数据库的测试（repository、事务、组装的启动测试）
-make sqlc                            # 改了 migrations/*.sql 或 internal/infrastructure/persistence/sqlc/queries/*.sql 后
+make sqlc                            # 改了 migrations/*.sql 或 backend/internal/infrastructure/persistence/sqlc/queries/*.sql 后
 make new-domain order                # 按 migrations/ 里的建表语句生成一个业务域：sqlc、repository、service、DTO、handler、路由、测试和 OpenAPI
 make new-project NAME=shop DIR=../shop   # 从这个脚手架创建一个新项目（可选 MODULE=、TITLE=）（scaffold-only）
 make check-new-project               # 检查建出来的新项目里没有脚手架的痕迹（scaffold-only）
@@ -299,7 +301,7 @@ make docker-server             # 单个 Go 镜像；同理 docker-worker / docke
 make docker-web                # 前端镜像（nginx 托管 web/dist）
 ```
 
-- Go 镜像用 `cmd/<bin>/Dockerfile`，构建上下文是仓库根目录，只拷贝 `cmd/`、`internal/`、`pkg/`（`web/` 被根目录 `.dockerignore` 挡在外面）；
+- Go 镜像用 `backend/cmd/<bin>/Dockerfile`，构建上下文是 `backend/`，只拷贝 `cmd/`、`internal/`、`pkg/`（`backend/.dockerignore` 把本地配置和测试挡在外面）；
   配置不进镜像，运行时挂载各单元的 `config.yaml`。
 - 前端镜像用 `web/Dockerfile`，构建上下文是 `web/`：Node 阶段 `pnpm build`，nginx 阶段托管 `dist/`（`/assets/` 长缓存，其余路径回落 `index.html` 且不缓存）。
 
@@ -320,8 +322,8 @@ make docker-web                # 前端镜像（nginx 托管 web/dist）
 - **同域**：前端和 API 用同一个域名，`deploy/traefik/dynamic.yaml` 把 `/api`、`/health` 以及 `/mcp`、`/oauth/`、`/.well-known/`（MCP 和它的 OAuth 端点）转给 server，其余路径转给 web。
   这个域名要和 `deploy/server/config.yaml` 的 `cookie.domain`、`cors.allowed_origins`、`siwe.domain` / `siwe.uri`、`passkey.rp_id` / `passkey.origins`、`mcp.oauth.issuer` / `mcp.oauth.login_url` 保持一致。
 - `server` / `worker` / `listener` 通过服务名 `postgres`、`redis` 访问自建基础设施。
-- `.github/workflows/deploy.yml`：推送到 `testnet` 分支（或手动触发）时，按变更构建 ARM64 镜像推送 ECR（`internal/`、`pkg/`、`go.mod` 变了构建全部 Go 单元，
-  `cmd/<bin>/` 变了构建对应单元，`web/` 变了构建前端），rsync `deploy/` 到服务器的 `/srv/dexter-full`，再按变更单元 `docker compose up -d`；
+- `.github/workflows/deploy.yml`：推送到 `testnet` 分支（或手动触发）时，按变更构建 ARM64 镜像推送 ECR（`backend/internal/`、`backend/pkg/`、`backend/go.mod` 变了构建全部 Go 单元，
+  `backend/cmd/<bin>/` 变了构建对应单元，`web/` 变了构建前端），rsync `deploy/` 到服务器的 `/srv/dexter-full`，再按变更单元 `docker compose up -d`；
   只改了 `deploy/<unit>/config.yaml` 的单元只重启。`postgres/`、`redis/` 由人工启停，首次部署步骤见各目录 README。
 - 仓库需要配置：变量 `ECR_REGISTRY`（可选 `AWS_REGION`），密钥 `AWS_KEY`、`AWS_SECRET`、`SSH_PRIVATE_KEY`、`SSH_HOST`；ECR 里预先建好
   `dexter-full/server`、`dexter-full/worker`、`dexter-full/listener`、`dexter-full/web` 四个仓库。
@@ -347,7 +349,7 @@ make docker-web                # 前端镜像（nginx 托管 web/dist）
 
 1. 删除 `web/`、`deploy/web/`，以及 `.claude/launch.json` 里的 `web` 启动项。
 2. `Makefile`：删掉 `dev-web`、`install-web`、`build-web`、`test-web`、`docker-web` 及其帮助文案，`docker-all` 和 `clean` 里去掉 web。
-3. `.dockerignore`、`.gitignore`：删掉前端那一段。
+3. `.gitignore`：删掉前端那一段。
 4. `deploy/traefik/dynamic.yaml`：删掉 `web` 路由和 `web` 服务，`api` 路由的规则只留域名（如 `` Host(`api.example.com`) ``）。
    前端在别的域名时，把它的 origin 写进 `deploy/server/config.yaml` 的 `cors.allowed_origins`，`cookie.domain` 用两边共同的父域。
 5. `.github/workflows/deploy.yml`：`ALL_SERVICES` 去掉 `web`，删掉 `web/` 变更检测和 `build-web` 任务，`deploy` 的 `needs` / `if` 里去掉 `build-web`。
@@ -368,4 +370,4 @@ make docker-web                # 前端镜像（nginx 托管 web/dist）
 
 全部文档的入口是 [`docs/README.md`](docs/README.md)，系统架构见 [`docs/architecture.md`](docs/architecture.md)。
 Go 代码规范见 [`docs/dev/01-代码规范/`](docs/dev/01-代码规范/README.md)（所有改动都必须遵守），前端规范见 [`web/AGENTS.md`](web/AGENTS.md)；
-更细的分层与约定见 [`AGENTS.md`](AGENTS.md)、[`internal/application/README.md`](internal/application/README.md)、[`migrations/README.md`](migrations/README.md)。
+更细的分层与约定见 [`AGENTS.md`](AGENTS.md)、[`backend/internal/application/README.md`](backend/internal/application/README.md)、[`migrations/README.md`](migrations/README.md)。

@@ -34,7 +34,7 @@ import (
 )
 
 // contractPath is docs/api/contract.yaml relative to this package.
-const contractPath = "../../../../docs/api/contract.yaml"
+const contractPath = "../../../../../docs/api/contract.yaml"
 
 // The tests below check this backend against docs/api/contract.yaml: the part
 // of the API the frontend relies on and that must not change by accident.

@@ -21,7 +21,7 @@ import (
 
 func main() {
 	configPath := flag.String("config", "config/config.yaml", "path to the config file")
-	migrationsDir := flag.String("dir", "migrations", "migrations directory")
+	migrationsDir := flag.String("dir", "../migrations", "migrations directory")
 	flag.Parse()
 
 	cfg, err := config.Load(*configPath)

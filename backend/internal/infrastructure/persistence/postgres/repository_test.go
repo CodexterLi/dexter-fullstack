@@ -12,7 +12,7 @@ import (
 
 // migrationsDir is the schema the repositories are written against: the
 // repository's migrations/, seen from this package.
-const migrationsDir = "../../../../migrations"
+const migrationsDir = "../../../../../migrations"
 
 // newDatabase returns a pool to an empty database with the schema applied. It
 // skips the test when no PostgreSQL is available (see dbtest).

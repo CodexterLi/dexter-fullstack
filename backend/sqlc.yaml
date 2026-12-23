@@ -2,7 +2,7 @@ version: "2"
 sql:
   - engine: "postgresql"
     schema:
-      - "migrations/*.sql"
+      - "../migrations/*.sql"
     queries:
       - "internal/infrastructure/persistence/sqlc/queries/*.sql"
     gen:

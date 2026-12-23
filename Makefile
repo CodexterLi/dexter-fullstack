@@ -7,7 +7,7 @@
         docker-server docker-worker docker-listener docker-web docker-all
 .PHONY: contract-check style-check new-project check-new-project  # scaffold-only
 
-# All binaries (the entry points under cmd/)
+# All binaries (the entry points under backend/cmd/)
 BINS := server worker listener migrate
 
 # Image names match CI: <registry>/<prefix>/<unit>:<tag>. The local default is localhost/dexter-full/<unit>:local,
@@ -18,7 +18,7 @@ IMAGE_TAG ?= local
 
 help:
 	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-	@echo "  dexter-full full-stack project commands (Go backend + web/ frontend)"
+	@echo "  dexter-full full-stack project commands (backend/ Go + web/ frontend)"
 	@echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 	@echo ""
 	@echo "🚀 Development (hot reload, needs air):"
@@ -31,7 +31,7 @@ help:
 	@echo "  make run-server / run-worker / run-listener"
 	@echo ""
 	@echo "🏗️  Build:"
-	@echo "  make build-all      - Build all binaries into bin/"
+	@echo "  make build-all      - Build all binaries into backend/bin/"
 	@echo "  make build BIN=server - Build one binary"
 	@echo ""
 	@echo "🌐 Frontend (web/, pnpm):"
@@ -55,20 +55,20 @@ help:
 	@echo "  make install-tools  - Install air / sqlc / golangci-lint"
 	@echo ""
 	@echo "🐳 Docker:"
-	@echo "  make docker-server / docker-worker / docker-listener - Build a Go image (cmd/<bin>/Dockerfile)"
+	@echo "  make docker-server / docker-worker / docker-listener - Build a Go image (backend/cmd/<bin>/Dockerfile)"
 	@echo "  make docker-web     - Build the frontend image (web/Dockerfile, served by nginx)"
 	@echo "  make docker-all     - Build all images"
 	@echo "  Deployment units are in deploy/<unit> (traefik / server / worker / listener / web / postgres / redis)"
 
 #━━━━━━━━━━━━━ Development ━━━━━━━━━━━━━
 dev:
-	@~/go/bin/air -c .air/server.toml
+	@cd backend && ~/go/bin/air -c .air/server.toml
 
 dev-worker:
-	@~/go/bin/air -c .air/worker.toml
+	@cd backend && ~/go/bin/air -c .air/worker.toml
 
 dev-listener:
-	@~/go/bin/air -c .air/listener.toml
+	@cd backend && ~/go/bin/air -c .air/listener.toml
 
 # Frontend dev server. When the server is not on :8080: DEV_API_PROXY_TARGET=http://localhost:18080 make dev-web
 dev-web:
@@ -76,34 +76,34 @@ dev-web:
 
 #━━━━━━━━━━━━━ Run directly ━━━━━━━━━━━━━
 run-server:
-	@go run ./cmd/server -config config/config.yaml
+	@cd backend && go run ./cmd/server -config config/config.yaml
 
 run-worker:
-	@go run ./cmd/worker -config config/config.worker.yaml
+	@cd backend && go run ./cmd/worker -config config/config.worker.yaml
 
 run-listener:
-	@go run ./cmd/listener -config config/config.listener.yaml
+	@cd backend && go run ./cmd/listener -config config/config.listener.yaml
 
 #━━━━━━━━━━━━━ Build ━━━━━━━━━━━━━
 build:
 ifdef BIN
 	@echo "📦 Building $(BIN)..."
-	@mkdir -p bin
-	@go build -o bin/$(BIN) ./cmd/$(BIN)
-	@echo "✅ bin/$(BIN)"
+	@mkdir -p backend/bin
+	@cd backend && go build -o bin/$(BIN) ./cmd/$(BIN)
+	@echo "✅ backend/bin/$(BIN)"
 else
 	@echo "Usage: make build BIN=server|worker|listener|migrate"
 endif
 
 build-all:
 	@echo "📦 Building all binaries..."
-	@mkdir -p bin
-	@for b in $(BINS); do echo "  → $$b"; go build -o bin/$$b ./cmd/$$b || exit 1; done
-	@echo "✅ All done → bin/"
+	@mkdir -p backend/bin
+	@cd backend && for b in $(BINS); do echo "  → $$b"; go build -o bin/$$b ./cmd/$$b || exit 1; done
+	@echo "✅ All done → backend/bin/"
 
 clean:
-	@rm -rf bin/ tmp/ web/dist/
-	@echo "✅ Cleaned bin/ tmp/ web/dist/"
+	@rm -rf backend/bin/ backend/tmp/ web/dist/
+	@echo "✅ Cleaned backend/bin/ backend/tmp/ web/dist/"
 
 #━━━━━━━━━━━━━ Frontend ━━━━━━━━━━━━━
 install-web:
@@ -151,12 +151,12 @@ contract-check:
 #━━━━━━━━━━━━━ Tools ━━━━━━━━━━━━━
 sqlc:
 	@echo "🗄️  Generating the sqlc data access code..."
-	@~/go/bin/sqlc generate
+	@cd backend && ~/go/bin/sqlc generate
 	@echo "✅ sqlc code generated"
 
 # Generates a business domain: migration, sqlc queries, repository,
 # application service, DTOs, handler, routes, tests and the OpenAPI entries
-# (cmd/newdomain). The words after the target are its arguments; they are
+# (backend/cmd/newdomain). The words after the target are its arguments; they are
 # turned into no-op targets only for this command, so a mistyped target
 # still fails everywhere else.
 ifeq (new-domain,$(firstword $(MAKECMDGOALS)))
@@ -164,7 +164,7 @@ NEW_DOMAIN_ARGS := $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
 $(eval $(NEW_DOMAIN_ARGS):;@:)
 endif
 new-domain:
-	@go run ./cmd/newdomain $(NEW_DOMAIN_ARGS)
+	@cd backend && go run ./cmd/newdomain $(NEW_DOMAIN_ARGS)
 
 # scaffold-only:begin
 # Creates a new project from this scaffold in DIR: a copy of the working tree
@@ -181,15 +181,15 @@ check-new-project:
 # scaffold-only:end
 
 init-sql:
-	@go run ./cmd/migrate -config config/config.yaml
+	@cd backend && go run ./cmd/migrate -config config/config.yaml -dir ../migrations
 
 # Prints a new Ed25519 token signing key (PEM on stdout; public key, key ID and the
-# single-line form for JWT_PRIVATE_KEY on stderr). Write to a file: go run ./cmd/jwtkey -out <file>
+# single-line form for JWT_PRIVATE_KEY on stderr). Write to a file: cd backend && go run ./cmd/jwtkey -out <file>
 jwt-key:
-	@go run ./cmd/jwtkey -one-line
+	@cd backend && go run ./cmd/jwtkey -one-line
 
 test:
-	@go test ./...
+	@cd backend && go test ./...
 
 # The repositories and the transaction manager are tested against a real
 # PostgreSQL: a throwaway container, removed afterwards. `make test` skips
@@ -198,18 +198,18 @@ test-db:
 	@./scripts/test-db.sh
 
 fmt:
-	@go fmt ./...
-	@~/go/bin/golangci-lint fmt ./...
+	@cd backend && go fmt ./...
+	@cd backend && ~/go/bin/golangci-lint fmt ./...
 
 lint:
-	@~/go/bin/golangci-lint fmt --diff ./...
-	@~/go/bin/golangci-lint run ./...
+	@cd backend && ~/go/bin/golangci-lint fmt --diff ./...
+	@cd backend && ~/go/bin/golangci-lint run ./...
 	@$(MAKE) --no-print-directory docs-check
 	@$(MAKE) --no-print-directory check-new-project  # scaffold-only
 	@$(MAKE) --no-print-directory style-check  # scaffold-only
 
 tidy:
-	@go mod tidy
+	@cd backend && go mod tidy
 
 install-tools:
 	@go install github.com/air-verse/air@latest
@@ -219,13 +219,13 @@ install-tools:
 
 #━━━━━━━━━━━━━ Docker ━━━━━━━━━━━━━
 docker-server:
-	@docker build -f cmd/server/Dockerfile -t $(IMAGE_REGISTRY)/$(IMAGE_PREFIX)/server:$(IMAGE_TAG) .
+	@docker build -f backend/cmd/server/Dockerfile -t $(IMAGE_REGISTRY)/$(IMAGE_PREFIX)/server:$(IMAGE_TAG) backend
 
 docker-worker:
-	@docker build -f cmd/worker/Dockerfile -t $(IMAGE_REGISTRY)/$(IMAGE_PREFIX)/worker:$(IMAGE_TAG) .
+	@docker build -f backend/cmd/worker/Dockerfile -t $(IMAGE_REGISTRY)/$(IMAGE_PREFIX)/worker:$(IMAGE_TAG) backend
 
 docker-listener:
-	@docker build -f cmd/listener/Dockerfile -t $(IMAGE_REGISTRY)/$(IMAGE_PREFIX)/listener:$(IMAGE_TAG) .
+	@docker build -f backend/cmd/listener/Dockerfile -t $(IMAGE_REGISTRY)/$(IMAGE_PREFIX)/listener:$(IMAGE_TAG) backend
 
 # The web image builds from web/ (its own build context and web/.dockerignore).
 docker-web:

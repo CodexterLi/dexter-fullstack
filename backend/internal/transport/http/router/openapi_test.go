@@ -33,7 +33,7 @@ import (
 )
 
 // openAPIPath is docs/api/openapi.yaml relative to this package.
-const openAPIPath = "../../../../docs/api/openapi.yaml"
+const openAPIPath = "../../../../../docs/api/openapi.yaml"
 
 // The tests below keep docs/api/openapi.yaml in sync with the code: every
 // registered route is documented (and nothing else), every request and
